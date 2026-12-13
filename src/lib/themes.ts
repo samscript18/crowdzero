@@ -1,5 +1,120 @@
-import type { Asset, PricePoint, Correlation } from './types';
-const groups:Record<string,string[]>={ 'AI & semiconductors':['NVDA','AMD','MSFT','SMH','SOXX','TAO','RENDER','RNDR','FET','GOOGL','AVGO','TSM'], 'Bitcoin ecosystem':['BTC','WBTC','MSTR','COIN','MARA','RIOT'], 'Layer 1 networks':['ETH','SOL','AVAX','SUI','APT','ADA','NEAR','DOT','SEI'], 'DeFi':['AAVE','UNI','MKR','CRV','LDO','PENDLE','HYPE','ENA'], 'Memecoins':['DOGE','SHIB','PEPE','WIF','BONK','TRUMP','FLOKI'], 'Gold & precious metals':['GOLD','XAU','XAUUSD','GLD','SLV','SILVER','XAGUSD'], 'Energy':['OIL','WTI','BRENT','XOM','CVX','CL','USO'], 'Dollar & rates':['DXY','USD','EURUSD','GBPUSD','USDJPY','TLT','IEF','US10Y','TNX'], 'Broad equities':['SPX','SPY','QQQ','NDX','DJI','IWM','ES','NQ'] };
-export function themeFor(asset:Asset){return asset.theme??Object.entries(groups).find(([,symbols])=>symbols.includes(asset.symbol.toUpperCase()))?.[0]??`Unclassified · ${asset.resolvedAssetClass}`}
-export function pearson(a:number[],b:number[]){if(a.length<2||a.length!==b.length)return null;const ma=a.reduce((s,x)=>s+x,0)/a.length,mb=b.reduce((s,x)=>s+x,0)/b.length;let ab=0,aa=0,bb=0;for(let i=0;i<a.length;i++){ab+=(a[i]-ma)*(b[i]-mb);aa+=(a[i]-ma)**2;bb+=(b[i]-mb)**2}return aa&&bb?ab/Math.sqrt(aa*bb):null}
-export function correlations(prices:PricePoint[],now=Date.now()):Correlation[]{const maps=new Map<number,Map<string,number>>();for(const p of prices){if(!Number.isFinite(p.close)||p.close<=0||Date.parse(p.date)>now||Date.parse(p.date)<now-92*86400000)continue;if(!maps.has(p.assetId))maps.set(p.assetId,new Map());maps.get(p.assetId)!.set(p.date.slice(0,10),p.close)}const returns=new Map<number,Map<string,number>>();for(const [id,map]of maps){const dates=[...map.keys()].sort(),r=new Map<string,number>();for(let i=1;i<dates.length;i++)r.set(`${dates[i-1]}:${dates[i]}`,Math.log(map.get(dates[i])!/map.get(dates[i-1])!));returns.set(id,r)}const out:Correlation[]=[];const ids=[...returns.keys()];for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const a=returns.get(ids[i])!,b=returns.get(ids[j])!,dates=[...a.keys()].filter(d=>b.has(d));if(dates.length<30)continue;const value=pearson(dates.map(d=>a.get(d)!),dates.map(d=>b.get(d)!));if(value!==null)out.push({a:ids[i],b:ids[j],value,samples:dates.length})}return out.sort((a,b)=>Math.abs(b.value)-Math.abs(a.value))}
+import type { Asset, PricePoint, Correlation } from "./types";
+const groups: Record<string, string[]> = {
+  "AI & semiconductors": [
+    "NVDA",
+    "AMD",
+    "MSFT",
+    "SMH",
+    "SOXX",
+    "TAO",
+    "RENDER",
+    "RNDR",
+    "FET",
+    "GOOGL",
+    "AVGO",
+    "TSM",
+  ],
+  "Bitcoin ecosystem": ["BTC", "WBTC", "MSTR", "COIN", "MARA", "RIOT"],
+  "Layer 1 networks": [
+    "ETH",
+    "SOL",
+    "AVAX",
+    "SUI",
+    "APT",
+    "ADA",
+    "NEAR",
+    "DOT",
+    "SEI",
+  ],
+  DeFi: ["AAVE", "UNI", "MKR", "CRV", "LDO", "PENDLE", "HYPE", "ENA"],
+  Memecoins: ["DOGE", "SHIB", "PEPE", "WIF", "BONK", "TRUMP", "FLOKI"],
+  "Gold & precious metals": [
+    "GOLD",
+    "XAU",
+    "XAUUSD",
+    "GLD",
+    "SLV",
+    "SILVER",
+    "XAGUSD",
+  ],
+  Energy: ["OIL", "WTI", "BRENT", "XOM", "CVX", "CL", "USO"],
+  "Dollar & rates": [
+    "DXY",
+    "USD",
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "TLT",
+    "IEF",
+    "US10Y",
+    "TNX",
+  ],
+  "Broad equities": ["SPX", "SPY", "QQQ", "NDX", "DJI", "IWM", "ES", "NQ"],
+};
+export function themeFor(asset: Asset) {
+  return (
+    asset.theme ??
+    Object.entries(groups).find(([, symbols]) =>
+      symbols.includes(asset.symbol.toUpperCase()),
+    )?.[0] ??
+    `Unclassified · ${asset.resolvedAssetClass}`
+  );
+}
+export function pearson(a: number[], b: number[]) {
+  if (a.length < 2 || a.length !== b.length) return null;
+  const ma = a.reduce((s, x) => s + x, 0) / a.length,
+    mb = b.reduce((s, x) => s + x, 0) / b.length;
+  let ab = 0,
+    aa = 0,
+    bb = 0;
+  for (let i = 0; i < a.length; i++) {
+    ab += (a[i] - ma) * (b[i] - mb);
+    aa += (a[i] - ma) ** 2;
+    bb += (b[i] - mb) ** 2;
+  }
+  return aa && bb ? ab / Math.sqrt(aa * bb) : null;
+}
+export function correlations(
+  prices: PricePoint[],
+  now = Date.now(),
+): Correlation[] {
+  const maps = new Map<number, Map<string, number>>();
+  for (const p of prices) {
+    if (
+      !Number.isFinite(p.close) ||
+      p.close <= 0 ||
+      Date.parse(p.date) > now ||
+      Date.parse(p.date) < now - 92 * 86400000
+    )
+      continue;
+    if (!maps.has(p.assetId)) maps.set(p.assetId, new Map());
+    maps.get(p.assetId)!.set(p.date.slice(0, 10), p.close);
+  }
+  const returns = new Map<number, Map<string, number>>();
+  for (const [id, map] of maps) {
+    const dates = [...map.keys()].sort(),
+      r = new Map<string, number>();
+    for (let i = 1; i < dates.length; i++)
+      r.set(
+        `${dates[i - 1]}:${dates[i]}`,
+        Math.log(map.get(dates[i])! / map.get(dates[i - 1])!),
+      );
+    returns.set(id, r);
+  }
+  const out: Correlation[] = [];
+  const ids = [...returns.keys()];
+  for (let i = 0; i < ids.length; i++)
+    for (let j = i + 1; j < ids.length; j++) {
+      const a = returns.get(ids[i])!,
+        b = returns.get(ids[j])!,
+        dates = [...a.keys()].filter((d) => b.has(d));
+      if (dates.length < 30) continue;
+      const value = pearson(
+        dates.map((d) => a.get(d)!),
+        dates.map((d) => b.get(d)!),
+      );
+      if (value !== null)
+        out.push({ a: ids[i], b: ids[j], value, samples: dates.length });
+    }
+  return out.sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+}

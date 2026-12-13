@@ -1,0 +1,103 @@
+# CROWDZERO
+
+The audit layer for social trading: reputation, consensus, exposure, proof and intelligence, built on Centaur v2 and MongoDB Atlas.
+
+## Run locally
+
+Requires Node.js 22.12+ and npm. The tested environment uses Node 26.
+
+1. Run `npm ci`.
+2. Copy `.env.example` to `.env.local` **only if you do not already have a local environment file**.
+3. Set `CENTAUR_API_KEY` and `MONGODB_URI`. The database defaults to `crowdzero`.
+4. Run `npm run sync` to backfill the default 90-day history. Pagination may take several minutes. Permission failures and truncated selections appear under Settings → Source coverage.
+5. Run `npm run dev` and open `http://localhost:3000`.
+6. Run `npm run worker` in a separate terminal to reconcile signed webhook notifications and create hourly snapshots. Once daily it performs a full reconciliation.
+
+The web server displays an honest empty state before the initial sync. It never silently substitutes example traders, fabricated scores, or mock backtests. Without MongoDB, development can use the ignored `data/` JSON store; production requires MongoDB.
+
+## Product
+
+| Surface | Route | Function |
+|---|---|---|
+| Overview | `/` | Divergences, reputation leaders, consensus history, crowding and findings |
+| Traders | `/traders`, `/traders/:id` | Search, sorting, follows, scores, integrity, specialists and call evidence |
+| Consensus | `/consensus`, `/consensus/:assetId` | Raw, Centaur smart, reputation-weighted positioning and opposing theses |
+| Exposure | `/exposure` | Theme network, position concentration, My follows and measured correlations |
+| Proof | `/proof` | Next-call cohort tests, calibration, captured baseline results and full alert outcomes |
+| Intelligence | `/reports`, `/reports/:id` | Evidence reports and downloadable share cards |
+| Methodology | `/methodology` | Formula, assumptions, source coverage and statistical limits |
+| Integrations | `/integrations` | MCP, REST and agent setup |
+| Settings | `/settings` | Connections, channel status, protected sync and source completeness |
+
+All analytic pages support `?window=1D`, `7D`, or `30D`. Browser follow preferences persist in localStorage. Telegram follow preferences are stored separately in MongoDB. Framer Motion respects reduced-motion preferences; loading, retry, empty and success states are included. Recharts draws the real consensus, score and calibration histories.
+
+## Five engines
+
+1. **Reputation:** squared-error advantage against entry crowd positioning; score starts at 50 and is bounded to 0–100. Retrospective calls carry quarter weight. Assumed/generated opening calls do not score. Age half-life is 90 days. Verified requires score ≥80 and ≥25 calls.
+2. **Consensus:** distinct traders are weighted continuously by reputation; a qualifying same-asset specialist score overrides the global score. Hedged traders contribute half to each direction. Centaur's smart-group long share is derived from its counts; its net positioning percentage is displayed separately.
+3. **Exposure:** curated or external theme classifications, optional measured 90-day correlations, and followed-trader overlap. Units are always counts of positions, never capital weights.
+4. **Proof:** next-call tests use scores based only on outcomes mature before that call. Baseline comparisons require preserved historical snapshots and marks. No current baseline is passed off as a historical signal. Misses and missing outcomes stay visible.
+5. **Intelligence:** divergences, consensus shifts, shared theme crowding, highly rated trader adds/reversals and ended theses backed by Verified traders. Every finding contains evidence identifiers.
+
+Read `/methodology` and `src/lib/engines.ts` for parameters. This implementation is an adaptation of the proposal, not an independently audited implementation of the Credence system. Consensus shares are a belief proxy, not probability estimates.
+
+## External data
+
+Set `THEME_DATA_URL` to an HTTPS endpoint returning:
+
+```json
+[{"assetId": 1, "theme": "Bitcoin ecosystem"}]
+```
+
+Set `PRICE_DATA_URL` to an HTTPS endpoint returning daily closes for assets identified by **Centaur asset ID**:
+
+```json
+[{"assetId": 1, "date": "2026-12-01", "close": 90000}]
+```
+
+Provide at least 91 days per asset. The correlation engine aligns exact return intervals and requires at least 30 common observations. No provider is selected automatically, and no measured correlations are invented when the feed is missing. The curated local taxonomy is in `src/lib/themes.ts`; unknown assets remain explicitly unclassified.
+
+## REST and MCP
+
+Public read routes: `/api/v1/status`, `/overview`, `/traders`, `/traders/:id`, `/consensus`, `/consensus/:symbolOrId`, `/exposure?traderIds=1,2`, `/proof`, `/reports`, `/reports/:id`, `/alerts`, `/snapshots`, `/assets`. Each suffix follows `/api/v1`. Evaluation windows use `?window=7D`.
+
+MCP Streamable HTTP: `/api/mcp`. Stdio: `npm run mcp`.
+
+Tools: `get_trader_score`, `get_consensus`, `check_exposure`, `get_signal_record`. The MCP SDK implements protocol initialization and tool discovery; this is not a custom JSON-RPC imitation. [Agent adapter instructions](integrations/README.md) cover elizaOS and Virtuals GAME templates. They require framework integration in the consuming agent project; neither has been published to an external platform.
+
+## Webhooks and jobs
+
+- Centaur receiver: `POST /api/webhooks/centaur`. Configure `CENTAUR_WEBHOOK_SECRET`. Raw-body HMAC-SHA256, constant-time comparison, 300-second timestamp tolerance, duplicate event IDs and durable queueing are implemented. Register the HTTPS endpoint in Centaur Settings; this repository does not register it automatically.
+- Telegram receiver: `POST /api/webhooks/telegram`. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`, and register it with Telegram using `secret_token`. Commands: `/start`, `/stop`, `/list`, `/follow trader 123`, `/follow asset 1`, `/follow theme Theme name`, `/unfollow ...`, `/score 123`, `/consensus BTC`.
+- `npm run worker`: runs continuous reconciliation and delivery. Host it on a persistent Node service, independently of Vercel's web functions.
+- `GET /api/cron`: alternative scheduled sync, authenticated by `Authorization: Bearer CRON_SECRET`. A platform with a five-minute function timeout may be too short for the initial historical backfill; perform that with the CLI worker.
+- `POST /api/admin/sync`: requires `Authorization: Bearer ADMIN_TOKEN`. `?full=true` requests full reconciliation.
+
+Set long random `ADMIN_TOKEN`, `CRON_SECRET` and webhook secrets before enabling those routes. Missing secrets deny access; no shared default is used. Keep `.env.local` out of Git.
+
+## Publishing
+
+The X card renderer is `/api/cards/:reportId` and produces a downloadable 1200×630 PNG. Telegram alerts use the bot API. X text publication uses a user access token in `X_BEARER_TOKEN` with write permission; the token's name does not imply an app-only token can publish.
+
+Automatic external publication is disabled unless `PUBLISH_ALERTS=true`. Configure `TELEGRAM_CHANNEL_ID` for public channel delivery and make the bot a channel administrator. Delivery status is stored per destination so successfully delivered alerts are not resent on ordinary retries. No external post or message was sent as part of building the app.
+
+## Verification
+
+```sh
+npm test
+npm run typecheck
+npm run build
+npx playwright install chromium
+npm run dev
+npx playwright test
+```
+
+Tests cover integrity exclusion, age decay, contrarian rewards, point-in-time reputation, late sources, conviction cutoff, hedged consensus, follow counts, historical baseline boundaries, Wilson intervals and webhook signature tampering. Browser tests cover navigation, mobile overflow, follows, horizon changes, mutation authentication and the MCP protocol.
+
+## Deployment and limits
+
+Deploy Next.js to Vercel with MongoDB Atlas secrets, and run the Node worker on a persistent host. Atlas network access and the database user must permit the deployment environment. No cloud deployment was performed by this build.
+
+Centaur pagination has a bounded request budget. Partial selections and unavailable scopes remain labelled in coverage. Historical entry crowd reconstruction is left-censored by the retrieved event range and later source corrections. Backtests from reconstructed history are weaker evidence than the timestamped forward record. Source licensing and permission to store/republish derived data still need confirmation from Centaur before public launch.
+
+Public posts do not establish actual fills. Fixed-window returns exclude fees, funding, leverage and sizing. A reputation score is not an accuracy probability or a trade recommendation.

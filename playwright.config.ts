@@ -1,0 +1,13 @@
+import { defineConfig } from "@playwright/test";
+export default defineConfig({
+  testDir: "./tests/browser",
+  timeout: 60000,
+  use: {
+    baseURL: "http://localhost:3000",
+    browserName: "chromium",
+    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH },
+    trace: "retain-on-failure",
+  },
+  reporter: "list",
+  workers: 1,
+});

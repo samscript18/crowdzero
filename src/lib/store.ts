@@ -1,24 +1,294 @@
-import { MongoClient, type Db } from 'mongodb';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
-import path from 'node:path';
-import { emptyRaw, type RawData, type Snapshot, type Alert } from './types';
+import { MongoClient, type Db } from "mongodb";
+import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import path from "node:path";
+import { emptyRaw, type RawData, type Snapshot, type Alert } from "./types";
 
-let client:Promise<MongoClient>|undefined;
-export async function database():Promise<Db|null> {
-  if(!process.env.MONGODB_URI) { if(process.env.NODE_ENV==='production') throw new Error('MONGODB_URI is required in production'); return null; }
-  client??=new MongoClient(process.env.MONGODB_URI,{serverSelectionTimeoutMS:8000}).connect().catch(e=>{client=undefined;throw e});
-  return (await client).db(process.env.MONGODB_DB||'crowdzero');
+const mongoGlobal = globalThis as typeof globalThis & {
+  crowdzeroMongo?: Promise<MongoClient>;
+};
+export async function database(): Promise<Db | null> {
+  if (!process.env.MONGODB_URI) {
+    if (process.env.NODE_ENV === "production")
+      throw new Error("MONGODB_URI is required in production");
+    return null;
+  }
+  mongoGlobal.crowdzeroMongo ??= new MongoClient(process.env.MONGODB_URI, {
+    serverSelectionTimeoutMS: 8000,
+    maxPoolSize: 10,
+    compressors: ["zlib"],
+    zlibCompressionLevel: 6,
+    socketTimeoutMS: 60000,
+  })
+    .connect()
+    .catch((e) => {
+      mongoGlobal.crowdzeroMongo = undefined;
+      throw e;
+    });
+  return (await mongoGlobal.crowdzeroMongo).db(
+    process.env.MONGODB_DB || "crowdzero",
+  );
 }
-const dir=path.join(process.cwd(),'data');
-type State={raw:RawData;snapshots:Snapshot[];alerts:Alert[]};
-async function local():Promise<State>{try{return JSON.parse(await readFile(path.join(dir,'state.json'),'utf8'))}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return {raw:emptyRaw(),snapshots:[],alerts:[]};throw e}}
-let writes=Promise.resolve();
-async function updateLocal(fn:(s:State)=>void){writes=writes.catch(()=>{}).then(async()=>{const s=await local();fn(s);await mkdir(dir,{recursive:true});const tmp=path.join(dir,'state.tmp.json');await writeFile(tmp,JSON.stringify(s));await rename(tmp,path.join(dir,'state.json'))});await writes}
-export async function readRaw():Promise<RawData>{const db=await database();if(!db)return (await local()).raw;const meta=await db.collection('metadata').findOne({_id:'sync' as never});const raw=emptyRaw();for(const k of ['traders','assets','events','positions','openPositions','theses','messages','traderStats','baselines','prices'] as const){const rows=await db.collection(k).find({},{projection:{_id:0}}).toArray();(raw[k] as unknown[])=rows}return {...raw,syncedAt:meta?.syncedAt??null,historyStart:meta?.historyStart??null,coverage:meta?.coverage??[]}}
-export async function saveRaw(raw:RawData){const db=await database();if(!db)return updateLocal(s=>{s.raw=raw});const generation=crypto.randomUUID();for(const k of ['traders','assets','events','positions','openPositions','theses','messages','traderStats','baselines','prices'] as const){const col=db.collection(k);await col.createIndex({key:1},{unique:true});const rows=raw[k] as unknown as Record<string,unknown>[];if(rows.length)await col.bulkWrite(rows.map(r=>({replaceOne:{filter:{key:String(r.id??r.traderId??r.name??`${r.assetId}:${r.date}`)},replacement:{...r,key:String(r.id??r.traderId??r.name??`${r.assetId}:${r.date}`),generation},upsert:true}})));await col.deleteMany({generation:{$ne:generation}})}await db.collection('metadata').updateOne({_id:'sync' as never},{$set:{syncedAt:raw.syncedAt,historyStart:raw.historyStart,coverage:raw.coverage}},{upsert:true})}
-export async function readSnapshots():Promise<Snapshot[]>{const db=await database();return db?await db.collection<Snapshot>('snapshots').find({},{projection:{_id:0}}).sort({at:1}).toArray():(await local()).snapshots}
-export async function saveSnapshot(s:Snapshot){const db=await database();if(!db)return updateLocal(state=>{if(!state.snapshots.some(x=>x.id===s.id))state.snapshots.push(s)});await db.collection('snapshots').createIndex({id:1},{unique:true});await db.collection('snapshots').updateOne({id:s.id},{$setOnInsert:s},{upsert:true})}
-export async function readAlerts():Promise<Alert[]>{const db=await database();return db?await db.collection<Alert>('alerts').find({},{projection:{_id:0}}).sort({loggedAt:-1}).toArray():(await local()).alerts}
-export async function saveAlert(a:Alert,insertOnly=false){const db=await database();if(!db)return updateLocal(s=>{const i=s.alerts.findIndex(x=>x.id===a.id);if(i<0)s.alerts.unshift(a);else if(!insertOnly)s.alerts[i]=a});await db.collection('alerts').createIndex({id:1},{unique:true});await db.collection('alerts').updateOne({id:a.id},insertOnly?{$setOnInsert:a}:{$set:a},{upsert:true})}
-export async function claimWebhook(id:string,payload:unknown){const db=await database();if(!db){await mkdir(dir,{recursive:true});try{await writeFile(path.join(dir,`webhook-${id.replace(/[^a-zA-Z0-9-]/g,'')}.json`),JSON.stringify(payload),{flag:'wx'});return true}catch(e){if((e as NodeJS.ErrnoException).code==='EEXIST')return false;throw e}}await db.collection('webhooks').createIndex({eventId:1},{unique:true});try{await db.collection('webhooks').insertOne({eventId:id,payload,status:'queued',receivedAt:new Date()});return true}catch(e){if((e as {code:number}).code===11000)return false;throw e}}
-export async function acquireLock(name:string,seconds=600){const db=await database();if(!db)return async()=>{};const owner=crypto.randomUUID();await db.collection('locks').createIndex({name:1},{unique:true});try{const r=await db.collection('locks').findOneAndUpdate({name,$or:[{expiresAt:{$lt:new Date()}},{expiresAt:{$exists:false}}]},{$set:{owner,expiresAt:new Date(Date.now()+seconds*1000)}},{upsert:true,returnDocument:'after'});if(!r)throw new Error('Job already running')}catch(e){if((e as {code:number}).code===11000)throw new Error('Job already running');throw e}return async()=>{await db.collection('locks').deleteOne({name,owner})}}
+const dir = path.join(process.cwd(), "data");
+type State = { raw: RawData; snapshots: Snapshot[]; alerts: Alert[] };
+async function local(): Promise<State> {
+  try {
+    return JSON.parse(await readFile(path.join(dir, "state.json"), "utf8"));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT")
+      return { raw: emptyRaw(), snapshots: [], alerts: [] };
+    throw e;
+  }
+}
+let writes = Promise.resolve();
+async function updateLocal(fn: (s: State) => void) {
+  writes = writes
+    .catch(() => {})
+    .then(async () => {
+      const s = await local();
+      fn(s);
+      await mkdir(dir, { recursive: true });
+      const tmp = path.join(dir, "state.tmp.json");
+      await writeFile(tmp, JSON.stringify(s));
+      await rename(tmp, path.join(dir, "state.json"));
+    });
+  await writes;
+}
+export async function readRaw(): Promise<RawData> {
+  const db = await database();
+  if (!db) return (await local()).raw;
+  const meta = await db
+    .collection("metadata")
+    .findOne({ _id: "sync" as never });
+  const raw = emptyRaw();
+  if (!meta) return raw;
+  await Promise.all(
+    (
+      [
+        "traders",
+        "assets",
+        "events",
+        "positions",
+        "openPositions",
+        "theses",
+        "messages",
+        "traderStats",
+        "baselines",
+        "prices",
+      ] as const
+    ).map(async (k) => {
+      const rows = await db
+        .collection(meta.generation ? `${k}_datasets` : k)
+        .find(meta.generation ? { generation: meta.generation } : {}, {
+          projection: { _id: 0, key: 0, generation: 0, expiresAt: 0 },
+        })
+        .toArray();
+      (raw[k] as unknown[]) = rows;
+    }),
+  );
+  return {
+    ...raw,
+    syncedAt: meta?.syncedAt ?? null,
+    historyStart: meta?.historyStart ?? null,
+    coverage: meta?.coverage ?? [],
+  };
+}
+export async function saveRaw(raw: RawData) {
+  const db = await database();
+  if (!db)
+    return updateLocal((s) => {
+      s.raw = raw;
+    });
+  const generation = crypto.randomUUID();
+  for (const k of [
+    "traders",
+    "assets",
+    "events",
+    "positions",
+    "openPositions",
+    "theses",
+    "messages",
+    "traderStats",
+    "baselines",
+    "prices",
+  ] as const) {
+    const col = db.collection(`${k}_datasets`);
+    await col.createIndex({ generation: 1, key: 1 }, { unique: true });
+    await col.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    const rows = raw[k] as unknown as Record<string, unknown>[];
+    if (rows.length)
+      await col.bulkWrite(
+        rows.map((r) => ({
+          replaceOne: {
+            filter: {
+              generation,
+              key: String(
+                r.id ?? r.traderId ?? r.name ?? `${r.assetId}:${r.date}`,
+              ),
+            },
+            replacement: {
+              ...r,
+              key: String(
+                r.id ?? r.traderId ?? r.name ?? `${r.assetId}:${r.date}`,
+              ),
+              generation,
+            },
+            upsert: true,
+          },
+        })),
+      );
+  }
+  await db.collection("metadata").updateOne(
+    { _id: "sync" as never },
+    {
+      $set: {
+        generation,
+        syncedAt: raw.syncedAt,
+        historyStart: raw.historyStart,
+        coverage: raw.coverage,
+      },
+    },
+    { upsert: true },
+  );
+  // Commit the metadata pointer only after all resource writes complete. Keep the
+  // preceding generation readable for in-flight requests before TTL cleanup.
+  for (const k of [
+    "traders",
+    "assets",
+    "events",
+    "positions",
+    "openPositions",
+    "theses",
+    "messages",
+    "traderStats",
+    "baselines",
+    "prices",
+  ])
+    await db
+      .collection(`${k}_datasets`)
+      .updateMany(
+        { generation: { $ne: generation }, expiresAt: { $exists: false } },
+        { $set: { expiresAt: new Date(Date.now() + 3600000) } },
+      );
+}
+export async function readSnapshots(): Promise<Snapshot[]> {
+  const db = await database();
+  return db
+    ? await db
+        .collection<Snapshot>("snapshots")
+        .find({}, { projection: { _id: 0 } })
+        .sort({ at: 1 })
+        .toArray()
+    : (await local()).snapshots;
+}
+export async function saveSnapshot(s: Snapshot) {
+  const db = await database();
+  if (!db)
+    return updateLocal((state) => {
+      if (!state.snapshots.some((x) => x.id === s.id)) state.snapshots.push(s);
+    });
+  await db.collection("snapshots").createIndex({ id: 1 }, { unique: true });
+  await db
+    .collection("snapshots")
+    .updateOne({ id: s.id }, { $setOnInsert: s }, { upsert: true });
+}
+export async function readAlerts(): Promise<Alert[]> {
+  const db = await database();
+  return db
+    ? await db
+        .collection<Alert>("alerts")
+        .find({}, { projection: { _id: 0 } })
+        .sort({ loggedAt: -1 })
+        .toArray()
+    : (await local()).alerts;
+}
+export async function saveAlert(a: Alert, insertOnly = false) {
+  const db = await database();
+  if (!db)
+    return updateLocal((s) => {
+      const i = s.alerts.findIndex((x) => x.id === a.id);
+      if (i < 0) s.alerts.unshift(a);
+      else if (!insertOnly) s.alerts[i] = a;
+    });
+  await db.collection("alerts").createIndex({ id: 1 }, { unique: true });
+  await db
+    .collection("alerts")
+    .updateOne({ id: a.id }, insertOnly ? { $setOnInsert: a } : { $set: a }, {
+      upsert: true,
+    });
+}
+export async function insertAlerts(alerts: Alert[]) {
+  const db = await database();
+  if (!db)
+    return updateLocal((s) => {
+      const ids = new Set(s.alerts.map((a) => a.id));
+      s.alerts.unshift(...alerts.filter((a) => !ids.has(a.id)));
+    });
+  if (!alerts.length) return;
+  await db.collection("alerts").createIndex({ id: 1 }, { unique: true });
+  await db.collection("alerts").bulkWrite(
+    alerts.map((a) => ({
+      updateOne: {
+        filter: { id: a.id },
+        update: { $setOnInsert: a },
+        upsert: true,
+      },
+    })),
+  );
+}
+export async function claimWebhook(id: string, payload: unknown) {
+  const db = await database();
+  if (!db) {
+    await mkdir(dir, { recursive: true });
+    try {
+      await writeFile(
+        path.join(dir, `webhook-${id.replace(/[^a-zA-Z0-9-]/g, "")}.json`),
+        JSON.stringify(payload),
+        { flag: "wx" },
+      );
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw e;
+    }
+  }
+  await db.collection("webhooks").createIndex({ eventId: 1 }, { unique: true });
+  try {
+    await db.collection("webhooks").insertOne({
+      eventId: id,
+      payload,
+      status: "queued",
+      receivedAt: new Date(),
+    });
+    return true;
+  } catch (e) {
+    if ((e as { code: number }).code === 11000) return false;
+    throw e;
+  }
+}
+export async function acquireLock(name: string, seconds = 600) {
+  const db = await database();
+  if (!db) return async () => {};
+  const owner = crypto.randomUUID();
+  await db.collection("locks").createIndex({ name: 1 }, { unique: true });
+  try {
+    const r = await db.collection("locks").findOneAndUpdate(
+      {
+        name,
+        $or: [
+          { expiresAt: { $lt: new Date() } },
+          { expiresAt: { $exists: false } },
+        ],
+      },
+      { $set: { owner, expiresAt: new Date(Date.now() + seconds * 1000) } },
+      { upsert: true, returnDocument: "after" },
+    );
+    if (!r) throw new Error("Job already running");
+  } catch (e) {
+    if ((e as { code: number }).code === 11000)
+      throw new Error("Job already running");
+    throw e;
+  }
+  return async () => {
+    await db.collection("locks").deleteOne({ name, owner });
+  };
+}
