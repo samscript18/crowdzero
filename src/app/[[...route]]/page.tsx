@@ -6,7 +6,45 @@ import { prepareView } from "@/lib/view";
 import { scopedProof } from "@/lib/proof-scope";
 import { hydrateEvidence } from "@/lib/materialized";
 import { readRaw, readSnapshots } from "@/lib/store";
+import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ route?: string[] }>;
+}): Promise<Metadata> {
+  const { route = [] } = await params;
+  if (route[0] === "reports" && route[1]) {
+    try {
+      const a = await analyze(),
+        id = decodeURIComponent(route[1]),
+        f = [...a.findings, ...a.alerts].find((x) => x.id === id);
+      if (f) {
+        const image = `${process.env.APP_URL ?? "http://localhost:3000"}/api/cards/${encodeURIComponent(id)}`;
+        return {
+          title: f.title,
+          description: f.summary,
+          openGraph: {
+            title: f.title,
+            description: f.summary,
+            images: [{ url: image, width: 1200, height: 630 }],
+          },
+          twitter: {
+            card: "summary_large_image",
+            title: f.title,
+            description: f.summary,
+            images: [image],
+          },
+        };
+      }
+    } catch {}
+  }
+  return {
+    title: route[0]
+      ? `${route[0][0].toUpperCase()}${route[0].slice(1)}`
+      : "Know who beats the crowd",
+  };
+}
 export default async function Page({
   params,
   searchParams,

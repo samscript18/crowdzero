@@ -53,7 +53,7 @@ async function updateLocal(fn: (s: State) => void) {
     });
   await writes;
 }
-export async function readRaw(): Promise<RawData> {
+export async function readRaw(analyticsOnly = false): Promise<RawData> {
   const db = await database();
   if (!db) return (await local()).raw;
   const meta = await db
@@ -76,10 +76,26 @@ export async function readRaw(): Promise<RawData> {
         "prices",
       ] as const
     ).map(async (k) => {
+      if (analyticsOnly && k === "traderStats") return;
+      const projection: Record<string, 0> = {
+        _id: 0,
+        key: 0,
+        generation: 0,
+        expiresAt: 0,
+      };
+      if (analyticsOnly && k === "messages") {
+        projection["source.preview.text"] = 0;
+        projection["source.preview.attachments"] = 0;
+        projection["source.identity"] = 0;
+      }
+      if (analyticsOnly && k === "assets") {
+        projection.instruments = 0;
+        projection.logoUrl = 0;
+      }
       const rows = await db
         .collection(meta.generation ? `${k}_datasets` : k)
         .find(meta.generation ? { generation: meta.generation } : {}, {
-          projection: { _id: 0, key: 0, generation: 0, expiresAt: 0 },
+          projection,
         })
         .toArray();
       (raw[k] as unknown[]) = rows;
@@ -113,6 +129,10 @@ export async function saveRaw(raw: RawData) {
   ] as const) {
     const col = db.collection(`${k}_datasets`);
     await col.createIndex({ generation: 1, key: 1 }, { unique: true });
+    if (["events", "positions", "openPositions", "traderStats"].includes(k))
+      await col.createIndex({ generation: 1, traderId: 1 });
+    if (["messages", "events"].includes(k))
+      await col.createIndex({ generation: 1, id: 1 });
     await col.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     const rows = raw[k] as unknown as Record<string, unknown>[];
     if (rows.length)

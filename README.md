@@ -36,7 +36,7 @@ All analytic pages support `?window=1D`, `7D`, or `30D`. Browser follow preferen
 1. **Reputation:** squared-error advantage against entry crowd positioning; score starts at 50 and is bounded to 0–100. Retrospective calls carry quarter weight. Assumed/generated opening calls do not score. Age half-life is 90 days. Verified requires score ≥80 and ≥25 calls.
 2. **Consensus:** distinct traders are weighted continuously by reputation; a qualifying same-asset specialist score overrides the global score. Hedged traders contribute half to each direction. Centaur's smart-group long share is derived from its counts; its net positioning percentage is displayed separately.
 3. **Exposure:** curated or external theme classifications, optional measured 90-day correlations, and followed-trader overlap. Units are always counts of positions, never capital weights.
-4. **Proof:** next-call tests use scores based only on outcomes mature before that call. Baseline comparisons require preserved historical snapshots and marks. No current baseline is passed off as a historical signal. Misses and missing outcomes stay visible.
+4. **Proof:** next-call tests use scores based only on outcomes mature before that call. Reconstructed divergence tests replay past live entry events and compare both sides against the same position's direction-adjusted fixed-window return, with at most one qualifying sample per asset per day. Centaur baseline comparisons require preserved historical snapshots and marks. No current baseline is passed off as a historical signal. Misses and missing outcomes stay visible.
 5. **Intelligence:** divergences, consensus shifts, shared theme crowding, highly rated trader adds/reversals and ended theses backed by Verified traders. Every finding contains evidence identifiers.
 
 Read `/methodology` and `src/lib/engines.ts` for parameters. This implementation is an adaptation of the proposal, not an independently audited implementation of the Credence system. Consensus shares are a belief proxy, not probability estimates.
@@ -70,6 +70,7 @@ Tools: `get_trader_score`, `get_consensus`, `check_exposure`, `get_signal_record
 - Centaur receiver: `POST /api/webhooks/centaur`. Configure `CENTAUR_WEBHOOK_SECRET`. Raw-body HMAC-SHA256, constant-time comparison, 300-second timestamp tolerance, duplicate event IDs and durable queueing are implemented. Register the HTTPS endpoint in Centaur Settings; this repository does not register it automatically.
 - Telegram receiver: `POST /api/webhooks/telegram`. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`, and register it with Telegram using `secret_token`. Commands: `/start`, `/stop`, `/list`, `/follow trader 123`, `/follow asset 1`, `/follow theme Theme name`, `/unfollow ...`, `/score 123`, `/consensus BTC`.
 - `npm run worker`: runs continuous reconciliation and delivery. Host it on a persistent Node service, independently of Vercel's web functions.
+- Syncs also persist MongoDB read models and per-trader score histories. Page requests read these compact results; profile and report evidence is hydrated on demand. `npm run materialize` rebuilds those results from already-synced history without calling Centaur.
 - `GET /api/cron`: alternative scheduled sync, authenticated by `Authorization: Bearer CRON_SECRET`. A platform with a five-minute function timeout may be too short for the initial historical backfill; perform that with the CLI worker.
 - `POST /api/admin/sync`: requires `Authorization: Bearer ADMIN_TOKEN`. `?full=true` requests full reconciliation.
 
@@ -93,6 +94,8 @@ npx playwright test
 ```
 
 Tests cover integrity exclusion, age decay, contrarian rewards, point-in-time reputation, late sources, conviction cutoff, hedged consensus, follow counts, historical baseline boundaries, Wilson intervals and webhook signature tampering. Browser tests cover navigation, mobile overflow, follows, horizon changes, mutation authentication and the MCP protocol.
+
+Live verification on 13 December 2026 synced 731 traders, 18,082 events and 1,729 open positions. The engine/security suite and browser workflow checks passed, including live profile evidence and PNG report rendering. Atlas latency can make cold reads take several seconds; loading states remain visible while streamed routes complete. Browser checks use longer waits for those real network operations.
 
 ## Deployment and limits
 

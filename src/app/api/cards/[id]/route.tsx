@@ -59,7 +59,7 @@ export async function GET(
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 17, color: "#d8ff62", marginBottom: 15 }}>
-            {asset?.symbol ?? finding.kind.toUpperCase()} · INTELLIGENCE REPORT
+            {`${asset?.symbol ?? finding.kind.toUpperCase()} · INTELLIGENCE REPORT`}
           </div>
           <div
             style={{
@@ -111,7 +111,7 @@ export async function GET(
           }}
         >
           <span>
-            Centaur data · {a.raw.syncedAt?.slice(0, 10)} · {a.window} scores
+            {`Centaur data · ${a.raw.syncedAt?.slice(0, 10)} · ${a.window} scores`}
           </span>
           <span>Analytical warning · Inspect the evidence</span>
         </div>

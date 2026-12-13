@@ -15,6 +15,7 @@ import {
   exposure,
   proof,
   wilson,
+  reconstructedDivergences,
 } from "../src/lib/engines";
 import { pearson, correlations } from "../src/lib/themes";
 import { verifySignature } from "../src/lib/security";
@@ -239,4 +240,33 @@ test("webhook signatures reject mutation and stale delivery timestamps", () => {
   assert.equal(verifySignature(header, raw, secret, origin), true);
   assert.equal(verifySignature(header, raw + " ", secret, origin), false);
   assert.equal(verifySignature(header, raw, secret, origin + 301000), false);
+});
+test("reconstructed divergence compares identical outcomes and excludes future reputation", () => {
+  const r = fixture();
+  r.events.push(event(5, 5, "long", 20));
+  r.positions.push(position(r.events[4], 10));
+  const sample = scoredCalls(r, "7D", origin + 40 * DAY).find(
+    (c) => c.eventId === 5,
+  )!;
+  const history = [];
+  for (const id of [1, 2, 3, 4])
+    for (let n = 0; n < 20; n++)
+      history.push({
+        ...sample,
+        eventId: 1000 + id * 100 + n,
+        traderId: id,
+        at: iso(-20),
+        maturedAt: iso(-13),
+        crowd: 0,
+        outcome: (id === 4 ? 1 : 0) as 0 | 1,
+      });
+  const result = reconstructedDivergences(r, [...history, sample]);
+  assert.equal(result.weighted.length, 1);
+  assert.equal(result.crowd.length, 1);
+  assert.equal(result.weighted[0], -result.crowd[0]);
+  const future = history.map((c) => ({ ...c, maturedAt: iso(30) }));
+  assert.equal(
+    reconstructedDivergences(r, [...future, sample]).weighted.length,
+    0,
+  );
 });

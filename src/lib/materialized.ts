@@ -45,6 +45,26 @@ export async function materialize(raw: RawData) {
     const value: Analysis = {
       raw: {
         ...raw,
+        assets: raw.assets.map((a) => ({
+          id: a.id,
+          name: a.name,
+          symbol: a.symbol,
+          resolvedAssetClass: a.resolvedAssetClass,
+          theme: a.theme,
+        })),
+        traders: raw.traders.map((t) => ({
+          id: t.id,
+          name: t.name,
+          slug: t.slug,
+          source: t.source
+            ? {
+                handle: t.source.handle,
+                profileUrl: t.source.profileUrl,
+                audienceCount: t.source.audienceCount,
+                platform: t.source.platform,
+              }
+            : null,
+        })),
         events: [],
         positions: [],
         messages: [],
@@ -78,9 +98,17 @@ export async function readMaterialized(
 ): Promise<Analysis | null> {
   const db = await database();
   if (!db) return null;
-  const doc = await db
-    .collection<{ value: Analysis }>("analysis")
-    .findOne({ _id: window as never });
+  const doc = await db.collection<{ value: Analysis }>("analysis").findOne(
+    { _id: window as never },
+    {
+      projection: {
+        "value.raw.assets.instruments": 0,
+        "value.raw.assets.logoUrl": 0,
+        "value.raw.traders.avatarUrl": 0,
+        "value.raw.traders.source.avatarUrl": 0,
+      },
+    },
+  );
   if (!doc) return null;
   const [snapshots, alerts] = await Promise.all([
     db

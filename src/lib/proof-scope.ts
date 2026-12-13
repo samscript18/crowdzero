@@ -19,7 +19,7 @@ export function scopedProof(
       .map((a) => a.id),
   );
   return proof(
-    { ...raw, positions: raw.positions.filter((p) => ids.has(p.assetId)) },
+    raw,
     snapshots.map((s) => ({
       ...s,
       consensus: s.consensus.filter((c) => ids.has(c.assetId)),
@@ -34,5 +34,7 @@ export function scopedProof(
         : !assetId && (!theme || a.theme === theme),
     ),
     window,
+    Date.now(),
+    ids,
   );
 }

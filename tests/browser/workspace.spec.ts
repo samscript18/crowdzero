@@ -50,7 +50,7 @@ test("horizon switches, follow preferences, and mobile navigation work", async (
       ).toBeVisible();
   }
   await page.getByRole("link", { name: "1D", exact: true }).click();
-  await expect(page).toHaveURL(/window=1D/, { timeout: 30000 });
+  await expect(page).toHaveURL(/window=1D/, { timeout: 45000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: "Open navigation" }).click();

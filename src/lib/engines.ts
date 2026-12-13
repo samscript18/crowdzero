@@ -12,6 +12,7 @@ import {
   type ProofRow,
   type Alert,
   type Position,
+  type TradeEvent,
 } from "./types";
 import { themeFor, correlations } from "./themes";
 const clamp = (v: number) => Math.min(100, Math.max(0, v));
@@ -467,14 +468,99 @@ function row(name: string, window: Window, values: number[]): ProofRow {
     interval: wilson(wins, values.length),
   };
 }
+/** Reconstruct past divergence at source-backed live entries. The same position
+ * supplies the exact entry-window outcome for both sides of each comparison. */
+export function reconstructedDivergences(
+  raw: RawData,
+  calls: ScoredCall[],
+  sampleAssetIds?: Set<number>,
+) {
+  const byEvent = new Map(
+    calls.filter((c) => c.integrityWeight === 1).map((c) => [c.eventId, c]),
+  );
+  const histories = new Map<number, ScoredCall[]>();
+  for (const c of calls) {
+    const h = histories.get(c.traderId) ?? [];
+    h.push(c);
+    histories.set(c.traderId, h);
+  }
+  const times = new Map(
+    raw.messages.map((m) => [
+      m.id,
+      Date.parse(m.source.preview?.writtenAt ?? ""),
+    ]),
+  );
+  const effective = (e: TradeEvent) =>
+    Math.max(Date.parse(e.timeOfEvent), times.get(e.messageId ?? "") || 0);
+  const books = new Map<
+      number,
+      Map<number, { traderId: number; direction: string }>
+    >(),
+    seen = new Set<string>();
+  const weighted: number[] = [],
+    crowd: number[] = [];
+  for (const e of [...raw.events].sort(
+    (a, b) => effective(a) - effective(b) || a.id - b.id,
+  )) {
+    const book = books.get(e.assetId) ?? new Map();
+    books.set(e.assetId, book);
+    const c = byEvent.get(e.id);
+    if (c && (!sampleAssetIds || sampleAssetIds.has(c.assetId))) {
+      const key = `${c.assetId}:${c.at.slice(0, 10)}`;
+      const peers = new Map<number, Set<string>>();
+      for (const p of book.values()) {
+        if (p.traderId === e.traderId) continue;
+        const sides = peers.get(p.traderId) ?? new Set<string>();
+        sides.add(p.direction);
+        peers.set(p.traderId, sides);
+      }
+      if (!seen.has(key) && peers.size >= 3) {
+        let longs = 0,
+          wl = 0,
+          total = 0;
+        for (const [id, sides] of peers) {
+          const history = (histories.get(id) ?? []).filter(
+            (x) => Date.parse(x.maturedAt) < Date.parse(c.at),
+          );
+          const specialist = history.filter((x) => x.assetId === e.assetId);
+          const weight = scoreAt(
+            specialist.length >= 5 ? specialist : history,
+            Date.parse(c.at),
+          );
+          const long = sides.has("long") ? 1 / sides.size : 0;
+          longs += long;
+          wl += long * weight;
+          total += weight;
+        }
+        const rawShare = longs / peers.size,
+          weightedShare = total ? wl / total : rawShare;
+        if (Math.abs(weightedShare - rawShare) >= 0.1) {
+          seen.add(key);
+          const assetReturn =
+            c.returnPercentage * (c.direction === "long" ? 1 : -1);
+          weighted.push(assetReturn * (weightedShare >= 0.5 ? 1 : -1));
+          crowd.push(assetReturn * (rawShare >= 0.5 ? 1 : -1));
+        }
+      }
+    }
+    if (e.type === "open")
+      book.set(e.positionId, { traderId: e.traderId, direction: e.direction });
+    else if (e.type === "close") book.delete(e.positionId);
+  }
+  return { weighted, crowd };
+}
 export function proof(
   raw: RawData,
   snapshots: Snapshot[],
   alerts: Alert[],
   window: Window,
   asOf = Date.now(),
+  sampleAssetIds?: Set<number>,
 ) {
-  const calls = scoredCalls(raw, window, asOf),
+  const allCalls = scoredCalls(raw, window, asOf),
+    calls = allCalls.filter(
+      (c) => !sampleAssetIds || sampleAssetIds.has(c.assetId),
+    ),
     verified = calls.filter((c) => c.priorScore >= 80 && c.priorCalls >= 25),
     unverified = calls.filter(
       (c) => !(c.priorScore >= 80 && c.priorCalls >= 25),
@@ -485,6 +571,9 @@ export function proof(
     "Centaur Smart Money": [],
     "Centaur Specialist Ideas": [],
     "Centaur Crowd Fade": [],
+    "Centaur Leaders Book": [],
+    "Centaur Trending": [],
+    "Centaur Early Opportunities": [],
   };
   const seen = new Set<string>();
   for (const s of snapshots.filter((s) => s.window === window)) {
@@ -512,6 +601,9 @@ export function proof(
         ["smart-money", "Centaur Smart Money"],
         ["specialist-ideas", "Centaur Specialist Ideas"],
         ["crowd-fade", "Centaur Crowd Fade"],
+        ["leaders-book", "Centaur Leaders Book"],
+        ["trending", "Centaur Trending"],
+        ["early-opportunities", "Centaur Early Opportunities"],
       ]) {
         const b = s.baselines
           .find((b) => b.name === name)
@@ -523,13 +615,20 @@ export function proof(
             : name === "crowd-fade"
               ? b.fadeDirection
               : b.direction;
-        if (side === "long" || side === "short")
+        if (side === "long" || side === "short") {
           series[title].push(ret * (side === "long" ? 1 : -1));
+          const paired = `CROWDZERO vs ${title.replace("Centaur ", "")} · paired`;
+          series[paired] ??= [];
+          series[paired].push(ret * (c.weighted >= 50 ? 1 : -1));
+        }
       }
     }
   }
+  const reconstructed = reconstructedDivergences(raw, allCalls, sampleAssetIds);
   return {
     rows: [
+      row("Reconstructed CROWDZERO divergence", window, reconstructed.weighted),
+      row("Reconstructed raw crowd", window, reconstructed.crowd),
       row(
         "Verified next calls",
         window,

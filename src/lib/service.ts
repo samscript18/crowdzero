@@ -264,7 +264,10 @@ async function runSync(full: boolean) {
           const b = {
             name,
             at: String(p.calculationAt ?? now),
-            results: p.results ?? [],
+            results:
+              name === "leaders-book" && Array.isArray(p.confluence)
+                ? (p.confluence as Record<string, unknown>[])
+                : (p.results ?? []),
           };
           raw.baselines = [...raw.baselines.filter((b) => b.name !== name), b];
           raw.coverage.push({
