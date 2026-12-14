@@ -43,6 +43,8 @@ Read `/methodology` and `src/lib/engines.ts` for parameters. This implementation
 
 ## External data
 
+The built-in Twelve Data adapter, credential diagnostics and registration tools are documented in [local integration setup](docs/integration-setup.md). Start with `npm run connections`; it exposes no secret values. `npm run market-data` previews your instrument map before any provider call. Live prices require a provider key and reviewed mappings; mocked test prices are never written into the application.
+
 Set `THEME_DATA_URL` to an HTTPS endpoint returning:
 
 ```json
