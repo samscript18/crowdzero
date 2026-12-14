@@ -4,11 +4,13 @@ The shared production interface is the MCP Streamable HTTP endpoint `/api/mcp`. 
 
 ## elizaOS
 
-Copy `elizaos/index.ts` into an elizaOS agent project, import `createCrowdZeroPlugin`, and add `createCrowdZeroPlugin({baseUrl: 'https://your-host'})` to the character's plugin list. The adapter follows the action interface and returns evidence through its callback. Pin your agent's @elizaos/core version and check the action interface in that project before deployment; this repository does not install or execute a full elizaOS runtime.
+Copy `elizaos/index.ts` and `client.ts` into the corresponding relative folders of your agent project. Add `createCrowdZeroPlugin({baseUrl: 'https://your-host'})` to its plugin list. All four evidence actions are supported. The return contract is checked against installed `@elizaos/core` 2.0.5; evidence reaches callbacks as JSON and `ActionResult.data.evidenceJson` for machine use. A hosted agent/model loop is not launched by the tests.
 
 ## Virtuals GAME
 
-`virtuals/crowdzero.ts` exports the function definition and executable for `crowdzero_consensus`. Bind its argument definition and executable to your installed GAME SDK custom-function runner. Supply your deployed CROWDZERO URL. Platform credentials and agent registration are external setup; no agent has been published by this repository.
+`virtuals/sdk.ts` exports `createVirtualsSdkTools(baseUrl)`, which creates all four real GAME `GameFunction` objects. Add the returned functions to a `GameWorker`. Tests execute the installed `@virtuals-protocol/game` 0.1.14 worker/function constructors and all four `execute()` paths against a controlled REST transport. Failed evidence requests produce real SDK failure responses. Platform registration and a hosted model loop still require your account and credentials; no agent is published by these tests.
+
+`virtuals/crowdzero.ts` also offers transport definitions and a constructor-injection factory for consuming projects that own their SDK dependency. Both entry points use the same validated client.
 
 ## TauricResearch and other Python agents
 

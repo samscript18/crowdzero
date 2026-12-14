@@ -15,7 +15,10 @@
     "test": "tsx --test tests/*.test.ts",
     "sync": "tsx --env-file=.env.local scripts/sync.ts",
     "worker": "tsx --env-file=.env.local scripts/worker.ts",
-    "mcp": "tsx --env-file=.env.local scripts/mcp.ts"
+    "mcp": "tsx --env-file=.env.local scripts/mcp.ts",
+    "connections": "node --import tsx --env-file=.env.local scripts/connections.ts",
+    "market-data": "node --import tsx --env-file=.env.local scripts/market-data.ts",
+    "webhooks:register": "node --import tsx --env-file=.env.local scripts/register-webhooks.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",
@@ -29,11 +32,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@elizaos/core": "^2.0.5",
     "@playwright/test": "^1.57.0",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@virtuals-protocol/game": "^0.1.14",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.20.0",

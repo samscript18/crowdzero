@@ -1,5 +1,5 @@
 import { analyze } from "./service";
-import { database, readAlerts, saveAlert } from "./store";
+import { database, readAlerts, saveAlert, acquireLock } from "./store";
 import { exposure } from "./engines";
 import type { Alert, Window } from "./types";
 import { fullReputation } from "./materialized";
@@ -169,6 +169,14 @@ export function xAlertText(a: Alert) {
 }
 export async function publishAlerts() {
   if (process.env.PUBLISH_ALERTS !== "true") return { enabled: false, sent: 0 };
+  const unlock = await acquireLock("alert-publication", 3600);
+  try {
+    return await deliverAlerts();
+  } finally {
+    await unlock();
+  }
+}
+async function deliverAlerts() {
   const db = await database();
   if (!db) throw new Error("MongoDB is required for publishing");
   const alerts = (await readAlerts())
@@ -217,7 +225,7 @@ export async function publishAlerts() {
       await saveAlert(a);
     }
     if (
-      process.env.X_BEARER_TOKEN &&
+      (process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN) &&
       a.kind === "divergence" &&
       a.deliveries?.x?.status !== "sent"
     ) {
@@ -225,7 +233,7 @@ export async function publishAlerts() {
         const r = await fetch("https://api.x.com/2/tweets", {
           method: "POST",
           headers: {
-            authorization: `Bearer ${process.env.X_BEARER_TOKEN}`,
+            authorization: `Bearer ${process.env.X_USER_ACCESS_TOKEN ?? process.env.X_BEARER_TOKEN}`,
             "content-type": "application/json",
           },
           body: JSON.stringify({ text: xAlertText(a) }),

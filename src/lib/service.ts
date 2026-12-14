@@ -41,6 +41,7 @@ import {
   type Alert,
 } from "./types";
 import { materialize, readMaterialized } from "./materialized";
+import { cachedMarketHistory } from "./market-cache";
 
 const serviceGlobal = globalThis as typeof globalThis & {
   crowdzeroAnalyses?: Map<Window, { at: number; value: Analysis }>;
@@ -324,7 +325,22 @@ async function runSync(full: boolean) {
     );
     await attempt(
       "prices",
-      () => optionalFeed<PricePoint>(process.env.PRICE_DATA_URL),
+      async () => {
+        if (process.env.PRICE_DATA_URL)
+          return optionalFeed<PricePoint>(process.env.PRICE_DATA_URL);
+        if (process.env.TWELVE_DATA_API_KEY) {
+          const result = await cachedMarketHistory(raw.assets, old.prices);
+          if (result.errors.length)
+            raw.coverage.push({
+              resource: "market-provider",
+              complete: false,
+              rows: result.prices.length,
+              error: result.errors.join("; "),
+            });
+          return result.prices;
+        }
+        return old.prices;
+      },
       (rows) => {
         raw.prices = rows.filter(
           (p) =>
@@ -335,7 +351,11 @@ async function runSync(full: boolean) {
         );
         raw.coverage.push({
           resource: "prices",
-          complete: !!process.env.PRICE_DATA_URL,
+          complete:
+            !!(process.env.PRICE_DATA_URL || process.env.TWELVE_DATA_API_KEY) &&
+            !raw.coverage.some(
+              (c) => c.resource === "market-provider" && !c.complete,
+            ),
           rows: raw.prices.length,
         });
       },

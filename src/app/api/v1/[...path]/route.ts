@@ -5,6 +5,7 @@ import { exposure } from "@/lib/engines";
 import { scopedProof } from "@/lib/proof-scope";
 import { readRaw, readSnapshots } from "@/lib/store";
 import { hydrateEvidence } from "@/lib/materialized";
+import { connectionStatus } from "@/lib/connection-status";
 import { WINDOWS, type Window } from "@/lib/types";
 export const dynamic = "force-dynamic";
 export async function GET(
@@ -25,12 +26,15 @@ export async function GET(
     switch (path[0]) {
       case "status":
         data = {
+          connections: connectionStatus(),
           syncedAt: a.raw.syncedAt,
           storage: process.env.MONGODB_URI ? "mongodb" : "local-development",
           coverage: a.raw.coverage,
           channels: {
             telegram: !!process.env.TELEGRAM_BOT_TOKEN,
-            x: !!process.env.X_BEARER_TOKEN,
+            x: !!(
+              process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN
+            ),
             publishing: process.env.PUBLISH_ALERTS === "true",
           },
         };

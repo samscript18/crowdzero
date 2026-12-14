@@ -6,6 +6,11 @@ import { emptyRaw, type RawData, type Snapshot, type Alert } from "./types";
 const mongoGlobal = globalThis as typeof globalThis & {
   crowdzeroMongo?: Promise<MongoClient>;
 };
+export async function closeDatabase() {
+  const connection = mongoGlobal.crowdzeroMongo;
+  mongoGlobal.crowdzeroMongo = undefined;
+  if (connection) await (await connection).close();
+}
 export async function database(): Promise<Db | null> {
   if (!process.env.MONGODB_URI) {
     if (process.env.NODE_ENV === "production")

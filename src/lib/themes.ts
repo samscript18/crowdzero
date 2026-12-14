@@ -54,11 +54,193 @@ const groups: Record<string, string[]> = {
 export function themeFor(asset: Asset) {
   return (
     asset.theme ??
-    Object.entries(groups).find(([, symbols]) =>
+    Object.entries(
+      classGroups[asset.resolvedAssetClass] ??
+        groupsForClass(asset.resolvedAssetClass),
+    ).find(([, symbols]) =>
       symbols.includes(asset.symbol.toUpperCase()),
     )?.[0] ??
     `Unclassified · ${asset.resolvedAssetClass}`
   );
+}
+const classGroups: Record<string, Record<string, string[]>> = {
+  crypto: {
+    "Bitcoin ecosystem": ["BTC", "WBTC", "BCH", "STX", "ORDI"],
+    "Layer 1 networks": [
+      "ETH",
+      "SOL",
+      "AVAX",
+      "SUI",
+      "APT",
+      "ADA",
+      "NEAR",
+      "DOT",
+      "SEI",
+      "ATOM",
+      "TON",
+      "TRX",
+      "HBAR",
+      "ICP",
+      "ALGO",
+      "XRP",
+      "LTC",
+    ],
+    "Layer 2 networks": ["ARB", "OP", "STRK", "ZK", "MNT", "POL", "MATIC"],
+    "AI & semiconductors": [
+      "TAO",
+      "RENDER",
+      "RNDR",
+      "FET",
+      "AKT",
+      "VIRTUAL",
+      "GRASS",
+    ],
+    DeFi: [
+      "AAVE",
+      "UNI",
+      "MKR",
+      "SKY",
+      "CRV",
+      "LDO",
+      "PENDLE",
+      "HYPE",
+      "ENA",
+      "ONDO",
+      "SNX",
+      "COMP",
+      "DYDX",
+      "JUP",
+    ],
+    Memecoins: [
+      "DOGE",
+      "SHIB",
+      "PEPE",
+      "WIF",
+      "BONK",
+      "TRUMP",
+      "FLOKI",
+      "FARTCOIN",
+      "POPCAT",
+    ],
+    "Exchange tokens": ["BNB", "OKB", "CRO", "LEO"],
+    "Gold & precious metals": ["PAXG", "XAUT"],
+  },
+  stocks: {
+    "AI & semiconductors": [
+      "NVDA",
+      "AMD",
+      "MSFT",
+      "GOOGL",
+      "GOOG",
+      "AVGO",
+      "TSM",
+      "MU",
+      "ARM",
+      "ASML",
+      "AMAT",
+      "LRCX",
+      "KLAC",
+      "SMH",
+      "SOXX",
+      "SMCI",
+      "MRVL",
+      "QCOM",
+      "INTC",
+    ],
+    "Bitcoin ecosystem": [
+      "MSTR",
+      "COIN",
+      "MARA",
+      "RIOT",
+      "CLSK",
+      "IREN",
+      "CIFR",
+      "HUT",
+    ],
+    "Cloud & enterprise software": [
+      "CRM",
+      "ORCL",
+      "NOW",
+      "ADBE",
+      "SNOW",
+      "DDOG",
+      "NET",
+      "CRWD",
+      "ZS",
+      "PANW",
+      "PLTR",
+    ],
+    "Consumer technology": [
+      "AAPL",
+      "AMZN",
+      "META",
+      "NFLX",
+      "SPOT",
+      "SHOP",
+      "UBER",
+      "ABNB",
+    ],
+    "Electric vehicles": ["TSLA", "RIVN", "LCID", "NIO", "XPEV", "LI"],
+    Energy: ["XOM", "CVX", "OXY", "COP", "SLB", "EOG", "XLE", "USO"],
+    "Financial services": [
+      "JPM",
+      "BAC",
+      "WFC",
+      "GS",
+      "MS",
+      "C",
+      "SCHW",
+      "BLK",
+      "V",
+      "MA",
+      "PYPL",
+      "HOOD",
+      "SOFI",
+      "XLF",
+    ],
+    Healthcare: [
+      "LLY",
+      "JNJ",
+      "UNH",
+      "ABBV",
+      "PFE",
+      "MRK",
+      "TMO",
+      "AMGN",
+      "BMY",
+      "XLV",
+    ],
+    "Aerospace & defense": ["LMT", "NOC", "RTX", "GD", "BA", "ITA"],
+    "Consumer staples": ["WMT", "COST", "PG", "KO", "PEP", "XLP"],
+    "Gold & precious metals": ["GLD", "SLV", "GDX", "GOLD", "NEM", "AEM"],
+    "Broad equities": [
+      "SPY",
+      "VOO",
+      "IVV",
+      "QQQ",
+      "IWM",
+      "DIA",
+      "VTI",
+      "TQQQ",
+      "SQQQ",
+    ],
+    "Dollar & rates": ["TLT", "IEF", "SHY", "UUP"],
+  },
+};
+function groupsForClass(assetClass: string): Record<string, string[]> {
+  if (assetClass === "indices")
+    return { "Broad equities": groups["Broad equities"] };
+  if (assetClass === "commodities")
+    return {
+      Energy: groups.Energy,
+      "Gold & precious metals": groups["Gold & precious metals"],
+    };
+  if (assetClass === "fx")
+    return {
+      "Dollar & rates": groups["Dollar & rates"],
+      "Gold & precious metals": ["XAUUSD", "XAGUSD"],
+    };
+  return {};
 }
 export function pearson(a: number[], b: number[]) {
   if (a.length < 2 || a.length !== b.length) return null;
