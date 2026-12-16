@@ -19,7 +19,8 @@
     "connections": "node --import tsx --env-file=.env.local scripts/connections.ts",
     "market-data": "node --import tsx --env-file=.env.local scripts/market-data.ts",
     "webhooks:register": "node --import tsx --env-file=.env.local scripts/register-webhooks.ts",
-    "x:test": "node --import tsx --env-file=.env.local scripts/x-test.ts"
+    "x:test": "node --import tsx --env-file=.env.local scripts/x-test.ts",
+    "env:check": "node --import tsx --env-file=.env.local scripts/check-env.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",

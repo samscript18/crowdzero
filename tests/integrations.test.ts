@@ -10,6 +10,7 @@ import { themeFor } from "../src/lib/themes";
 import { publishXPost } from "../src/lib/x-api";
 import { consumeLocalRateLimit } from "../src/lib/rate-limit";
 import { verifyTelegramSecret } from "../src/lib/security";
+import { environmentIssues } from "../src/lib/env-validation";
 import { parseTelegramCommand } from "../src/lib/integrations";
 import { saveMarketPrices } from "../src/lib/store";
 import type { Db } from "mongodb";
@@ -96,6 +97,20 @@ test("Telegram webhook secret comparison rejects missing and incorrect secrets",
   assert.equal(verifyTelegramSecret("secret", "secret"), true);
   assert.equal(verifyTelegramSecret("wrong", "secret"), false);
   assert.equal(verifyTelegramSecret("", ""), false);
+});
+test("production environment validation checks origins and never includes values", () => {
+  const issues = environmentIssues(
+    {
+      MONGODB_URI: "mongodb://secret-host",
+      CENTAUR_API_KEY: "secret",
+      ADMIN_TOKEN: "secret",
+      CRON_SECRET: "secret",
+      APP_URL: "http://localhost:3000",
+    },
+    true,
+  );
+  assert.deepEqual(issues, ["APP_URL must be public HTTPS in production"]);
+  assert.doesNotMatch(issues.join(" "), /secret|mongodb/);
 });
 test("Telegram commands accept bot-addressed commands and retain arguments", () => {
   assert.deepEqual(parseTelegramCommand("/FOLLOW@CrowdZeroBot asset 1"), {

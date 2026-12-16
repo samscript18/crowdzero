@@ -1,0 +1,55 @@
+export function environmentIssues(
+  env: Record<string, string | undefined>,
+  production: boolean,
+) {
+  const issues: string[] = [];
+  const has = (name: string) => !!env[name]?.trim();
+  const requireKeys = (names: string[]) =>
+    names.filter((name) => !has(name)).forEach((name) => issues.push(`Missing ${name}`));
+
+  if (production) {
+    requireKeys(["MONGODB_URI", "CENTAUR_API_KEY", "ADMIN_TOKEN", "CRON_SECRET", "APP_URL"]);
+    try {
+      const appUrl = new URL(env.APP_URL ?? "");
+      if (
+        appUrl.protocol !== "https:" ||
+        ["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname)
+      )
+        issues.push("APP_URL must be public HTTPS in production");
+    } catch {
+      issues.push("APP_URL must be a valid URL");
+    }
+  }
+  if (env.PUBLISH_ALERTS === "true") {
+    if (!has("MONGODB_URI")) issues.push("Publishing requires MONGODB_URI");
+    if (!has("APP_URL")) issues.push("Publishing requires APP_URL");
+    if (!has("TELEGRAM_BOT_TOKEN") && !has("X_USER_ACCESS_TOKEN"))
+      issues.push("Publishing requires a Telegram bot or X user token");
+    if (has("X_USER_ACCESS_TOKEN") && !has("APP_URL"))
+      issues.push("X card publishing requires APP_URL");
+  }
+  if (has("TELEGRAM_BOT_TOKEN")) requireKeys(["TELEGRAM_WEBHOOK_SECRET"]);
+  if (has("TWELVE_DATA_API_KEY") !== has("MARKET_SYMBOL_MAP"))
+    issues.push("TWELVE_DATA_API_KEY and MARKET_SYMBOL_MAP must be configured together");
+  if (has("MARKET_SYMBOL_MAP")) {
+    try {
+      const map = JSON.parse(env.MARKET_SYMBOL_MAP!);
+      if (!map || typeof map !== "object" || Array.isArray(map) || !Object.keys(map).length)
+        issues.push("MARKET_SYMBOL_MAP must be a non-empty asset map");
+    } catch {
+      issues.push("MARKET_SYMBOL_MAP must be valid JSON");
+    }
+  }
+  for (const key of ["PRICE_DATA_URL", "THEME_DATA_URL"])
+    if (has(key)) {
+      try {
+        if (new URL(env[key]!).protocol !== "https:")
+          issues.push(`${key} must use HTTPS`);
+      } catch {
+        issues.push(`${key} must be a valid URL`);
+      }
+    }
+  if (env.PUBLISH_ALERTS !== undefined && !["true", "false"].includes(env.PUBLISH_ALERTS))
+    issues.push("PUBLISH_ALERTS must be true or false");
+  return issues;
+}
