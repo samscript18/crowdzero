@@ -113,7 +113,7 @@ CROWDZERO is a Next.js full-stack application. API routes, webhooks, report-card
 
 ## X publishing
 
-X API v2 post creation and media upload use `X_USER_ACCESS_TOKEN` with `tweet.write` and `media.write`, as specified in the current X endpoint docs. OAuth 1.0a app/token credentials are not used for these v2 write endpoints. Publishing is gated by `PUBLISH_ALERTS=false`. To deliberately publish one stored divergence card after approval, see [X setup](docs/integration-setup.md#x).
+X API v2 post creation and media upload use `X_USER_ACCESS_TOKEN` with `tweet.write` and `media.write`, as specified in the current X endpoint docs. OAuth 1.0a uses only explicitly selected legacy endpoints for entitled existing applications; see the targeted correction guide. Publishing is gated by `PUBLISH_ALERTS=false`. To deliberately publish one stored divergence card after approval, see [X setup](docs/integration-setup.md#x).
 
 ## SaaS accounts and public website
 
@@ -123,4 +123,6 @@ Better Auth 1.7.30 supplies email/password, Google and X identity flows through 
 
 Private workspace features include persisted trader follows, watchlist CRUD, report bookmarks, derived exposure, notifications, preferences, account export/deletion and Telegram linking. `/admin` checks the stored ADMIN role for every operation. Operator-triggered sync additionally requires explicit environment authorization and a recorded Centaur permission reference. Alert suppression is honored by the existing delivery worker. New personal delivery is disabled by default and requires `PERSONAL_ALERT_DELIVERY_ENABLED=true` plus individual channel preferences. No publication or email delivery was performed during implementation.
 
-In environments that block Turbopack worker sockets, use `npm run build -- --webpack`; this produces the normal Next.js production app.
+`npm run build` uses the verified webpack production build. `vercel.json` explicitly uses that command. Readiness is `/api/health?ready=1`; liveness is `/api/health`.
+
+See [final targeted corrections](docs/final-corrections.md) for X email onboarding, Centaur permission scopes, durable publication state and deployment checks.

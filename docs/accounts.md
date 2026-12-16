@@ -30,7 +30,7 @@ Session lifetime is seven days. Private operations re-read the user to reject su
 
 ## Administration
 
-Assign ADMIN only through a trusted database operator: locate the intended verified document in the `user` collection and set `role` to `ADMIN` using MongoDB administration tools. Never accept role assignment from web clients. `/admin` and every administration API independently check the stored role. User suspension, restoration and session revocation are logged as requested and completed operations. No administration operation in this addition publishes messages or invokes Centaur sync.
+Assign ADMIN only through a trusted database operator: locate the intended verified document in the `user` collection and set `role` to `ADMIN` using MongoDB administration tools. Never accept role assignment from web clients. `/admin` and every administration API independently check the stored role. User suspension, restoration and session revocation are logged as requested and completed operations. Administrative sync requires both the shared source-permission scopes and the explicit administrator sync flag. Publication approvals alter worker eligibility; uncertain outcomes are never automatically retried.
 
 ## Verification and operational limits
 

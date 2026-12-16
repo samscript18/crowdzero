@@ -1,5 +1,7 @@
 # SaaS implementation delivery — 16 December 2026
 
+Historical milestone report. [Final targeted corrections](final-corrections.md) supersede the X email-onboarding, publishing, source-permission and build-command behavior below.
+
 ## Implemented scope
 
 The root is a public product website. Analytics are served under `/dashboard`; legacy analytical and report URLs redirect with query parameters. Existing REST, MCP, cards, Centaur/Telegram webhooks, analytical engines and agent interfaces retain their contracts.
