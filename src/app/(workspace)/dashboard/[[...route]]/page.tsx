@@ -1,4 +1,5 @@
 import { correlations } from "@/lib/themes";
+import { findReport } from "@/lib/reports";
 import { correlationPeriod } from "@/lib/correlation-period";
 import { headers } from "next/headers";
 import {
@@ -53,7 +54,7 @@ async function metadata({
       requireCentaurPermission("distribute");
       const a = await analyze(),
         id = decodeURIComponent(route[1]),
-        f = [...a.findings, ...a.alerts].find((x) => x.id === id);
+        f = findReport(a, id);
       if (f) {
         const image = `${process.env.APP_URL ?? "http://localhost:3000"}/api/cards/${encodeURIComponent(id)}`;
         return {

@@ -1,4 +1,5 @@
 import { formatTelegramAlert } from "./telegram-alert-format";
+import { archivedReport } from "./reports";
 import { requireCentaurPermission } from "./centaur-permission";
 import type { Db } from "mongodb";
 import { analyze } from "./service";
@@ -62,7 +63,7 @@ export async function refreshUserNotifications(
       summary: f.summary,
       kind: f.kind,
       at: f.at,
-      reportId: f.id,
+      reportId: archivedReport(a.alerts, f.id, a.window)?.id ?? f.id,
     }));
   for (const alert of a.alerts.filter(
     (f) => relevant(f) && f.evaluatedAt && f.outcome !== null,

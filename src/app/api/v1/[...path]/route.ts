@@ -1,3 +1,4 @@
+import { findReport } from "@/lib/reports";
 import {
   CentaurPermissionError,
   requireCentaurPermission,
@@ -151,9 +152,7 @@ async function handle(
           ? await hydrateEvidence(a, "reports", decodeURIComponent(path[1]))
           : a;
         data = path[1]
-          ? (hydrated.alerts.find(
-              (f) => f.id === decodeURIComponent(path[1]),
-            ) ?? a.findings.find((f) => f.id === decodeURIComponent(path[1])))
+          ? findReport(hydrated, decodeURIComponent(path[1]))
           : a.findings;
         break;
       case "alerts":

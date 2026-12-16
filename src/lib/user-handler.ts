@@ -1,4 +1,5 @@
 import { isDatabaseFailure } from "./workspace-state";
+import { findReport } from "./reports";
 import {
   requireCentaurPermission,
   centaurPermission,
@@ -266,9 +267,7 @@ export function createUserHandler(
                 integrity: rep?.integrity,
               };
             }
-            const report = [...a.findings, ...a.alerts].find(
-              (f) => f.id === row.id,
-            );
+            const report = findReport(a, row.id);
             return {
               ...row,
               title: row.context?.title || report?.title,
@@ -326,13 +325,10 @@ export function createUserHandler(
           if (
             resource === "following"
               ? !a.raw.traders.some((t) => String(t.id) === id)
-              : ![...a.findings, ...a.alerts].some((f) => f.id === id)
+              : !findReport(a, id)
           )
             throw new Error("INVALID");
-          const report =
-            resource === "saved"
-              ? [...a.findings, ...a.alerts].find((f) => f.id === id)
-              : undefined;
+          const report = resource === "saved" ? findReport(a, id) : undefined;
           await collection.updateOne(
             { userId, id },
             {

@@ -1,4 +1,5 @@
 import { requireCentaurPermission } from "./centaur-permission";
+import { archivedReport, reportIds } from "./reports";
 import { database, readAlerts, readSnapshots } from "./store";
 import {
   reputation,
@@ -195,9 +196,10 @@ export async function hydrateEvidence(
   a: Analysis,
   page: string,
   detail?: string,
+  loadDatabase: typeof database = database,
 ): Promise<Analysis> {
   requireCentaurPermission("analyze");
-  const db = await database();
+  const db = await loadDatabase();
   if (!db || !detail) return a;
   const meta = await db
     .collection("metadata")
@@ -238,13 +240,18 @@ export async function hydrateEvidence(
     };
   }
   if (page === "reports") {
-    const report = await db
+    const reports = await db
       .collection<Analysis["alerts"][number]>("alerts")
-      .findOne({ id: detail }, { projection: { _id: 0 } });
+      .find(
+        { id: { $in: reportIds(detail, a.window) } },
+        { projection: { _id: 0 } },
+      )
+      .toArray();
+    const report = archivedReport(reports, detail, a.window);
     if (report)
       return {
         ...a,
-        alerts: a.alerts.map((x) => (x.id === report.id ? report : x)),
+        alerts: [report, ...a.alerts.filter((x) => x.id !== report.id)],
       };
     const f = a.findings.find((f) => f.id === detail);
     if (!f?.eventId) return a;

@@ -1,4 +1,5 @@
 "use client";
+import { findReport } from "@/lib/reports";
 import { useTraderFollows } from "./use-trader-follows";
 import { LoaderCircle } from "lucide-react";
 import {
@@ -282,11 +283,13 @@ export default function Dashboard({
     "loading" | "saved" | "unsaved" | "error"
   >("loading");
   const [saving, setSaving] = useState(false);
+  const selectedFinding = detail ? findReport(a, detail) : undefined;
+  const savedReportId = selectedFinding?.id ?? detail;
   useEffect(() => {
     let active = true;
     setSavedState(user ? "loading" : "unsaved");
     if (!user || page !== "reports" || !detail) return;
-    fetch("/api/user/saved?id=" + encodeURIComponent(detail), {
+    fetch("/api/user/saved?id=" + encodeURIComponent(savedReportId!), {
       cache: "no-store",
     })
       .then(async (r) => {
@@ -296,7 +299,7 @@ export default function Dashboard({
       .then((data) => {
         if (active)
           setSavedState(
-            data.rows.some((r: { id: string }) => r.id === detail)
+            data.rows.some((r: { id: string }) => r.id === savedReportId)
               ? "saved"
               : "unsaved",
           );
@@ -307,7 +310,7 @@ export default function Dashboard({
     return () => {
       active = false;
     };
-  }, [user?.id, page, detail]);
+  }, [user?.id, page, detail, savedReportId]);
 
   useEffect(() => {
     setSourceState(dataState);
@@ -455,9 +458,6 @@ export default function Dashboard({
     ? traders.find((t) => String(t.id) === detail || t.slug === detail)
     : undefined;
   const targetRep = targetTrader ? rep(targetTrader.id) : undefined;
-  const selectedFinding = detail
-    ? [...a.findings, ...a.alerts].find((f) => f.id === detail)
-    : undefined;
   function overview() {
     const top = a.consensus[0],
       history = top
@@ -1740,6 +1740,7 @@ export default function Dashboard({
         return (
           <Empty
             title="Report not found"
+            text="We couldn’t find a saved report for this link. Browse all reports to find another market update."
             action={
               <Link className="button" href="/dashboard/reports">
                 All reports

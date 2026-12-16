@@ -5,6 +5,7 @@ import {
 } from "@/lib/centaur-permission";
 import { ImageResponse } from "next/og";
 import { analyze } from "@/lib/service";
+import { findReport } from "@/lib/reports";
 import { hydrateEvidence } from "@/lib/materialized";
 import { rateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
@@ -26,9 +27,7 @@ async function handle(
         "reports",
         decodeURIComponent(id),
       ),
-      finding = [...a.findings, ...a.alerts].find(
-        (f) => f.id === decodeURIComponent(id),
-      );
+      finding = findReport(a, decodeURIComponent(id));
     if (!finding)
       return Response.json({ error: "Report not found" }, { status: 404 });
     const c =

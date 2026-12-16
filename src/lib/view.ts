@@ -1,4 +1,5 @@
 import type { Analysis } from "./types";
+import { findReport } from "./reports";
 /** Keep raw ingestion history on the server; send only the evidence this page renders. */
 export function prepareView(
   a: Analysis,
@@ -10,9 +11,7 @@ export function prepareView(
       ? a.raw.traders.find((t) => String(t.id) === detail || t.slug === detail)
       : undefined;
   const report =
-    page === "reports" && detail
-      ? [...a.findings, ...a.alerts].find((f) => f.id === detail)
-      : undefined;
+    page === "reports" && detail ? findReport(a, detail) : undefined;
   const events = selected
     ? a.raw.events.filter((e) => e.traderId === selected.id)
     : report?.eventId
