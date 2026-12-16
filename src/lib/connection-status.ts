@@ -29,6 +29,13 @@ export function connectionStatus(
     },
     x: {
       userToken: present("X_USER_ACCESS_TOKEN") || present("X_BEARER_TOKEN"),
+      oauth1Complete: [
+        "X_API_KEY",
+        "X_API_KEY_SECRET",
+        "X_ACCESS_TOKEN",
+        "X_ACCESS_TOKEN_SECRET",
+      ].every(present),
+      mediaToken: present("X_USER_ACCESS_TOKEN"),
     },
     webhooks: {
       publicHttpsUrl: https,

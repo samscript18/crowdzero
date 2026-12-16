@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { analyze } from "@/lib/service";
 import { hydrateEvidence } from "@/lib/materialized";
+import { rateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export async function GET(
   _r: Request,
@@ -8,6 +9,12 @@ export async function GET(
 ) {
   const { id } = await params;
   try {
+    const quota = await rateLimit(_r, "cards", 20);
+    if (!quota.allowed)
+      return Response.json(
+        { error: "Rate limit exceeded" },
+        { status: 429, headers: { "retry-after": String(quota.retryAfter) } },
+      );
     const a = await hydrateEvidence(
         await analyze(),
         "reports",

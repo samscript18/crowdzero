@@ -7,6 +7,8 @@ import {
 } from "../src/lib/market-data";
 import { connectionStatus } from "../src/lib/connection-status";
 import { themeFor } from "../src/lib/themes";
+import { oauth1Authorization, publishXPost } from "../src/lib/x-api";
+import { consumeLocalRateLimit } from "../src/lib/rate-limit";
 import { CrowdZeroClient } from "../integrations/client";
 import { createCrowdZeroPlugin } from "../integrations/elizaos";
 import {
@@ -14,6 +16,67 @@ import {
   crowdzeroFunctions,
 } from "../integrations/virtuals/crowdzero";
 const now = Date.parse("2026-12-14T12:00:00Z");
+test("local rate limiter bounds requests and resets after its window", () => {
+  const store = new Map();
+  assert.equal(consumeLocalRateLimit("key", 2, now, store).allowed, true);
+  assert.equal(consumeLocalRateLimit("key", 2, now + 1, store).allowed, true);
+  assert.equal(consumeLocalRateLimit("key", 2, now + 2, store).allowed, false);
+  assert.equal(
+    consumeLocalRateLimit("key", 2, now + 60_001, store).allowed,
+    true,
+  );
+});
+test("X OAuth 1.0a signs deterministic request parameters", () => {
+  const header = oauth1Authorization(
+    "POST",
+    "https://api.x.com/2/tweets",
+    {
+      apiKey: "key",
+      apiKeySecret: "key-secret",
+      accessToken: "token",
+      accessTokenSecret: "token-secret",
+    },
+    1_700_000_000_000,
+    "fixed-nonce",
+  );
+  assert.match(header, /^OAuth /);
+  assert.match(header, /oauth_signature="/);
+  assert.match(header, /oauth_nonce="fixed-nonce"/);
+  assert.doesNotMatch(header, /key-secret|token-secret/);
+});
+test("X report-card upload attaches returned media ID to the post", async () => {
+  const calls: { url: string; body?: string }[] = [];
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, body: String(init?.body ?? "") });
+    if (url === "https://crowdzero.example/api/cards/report-1")
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+    if (url === "https://api.x.com/2/media/upload")
+      return Response.json({ data: { id: "media-123" } });
+    return Response.json({ data: { id: "post-456" } });
+  };
+  const result = await publishXPost(
+    {
+      fetcher: fakeFetch,
+      appUrl: "https://crowdzero.example",
+      mediaBearerToken: "oauth2-user-token",
+      credentials: {
+        apiKey: "key",
+        apiKeySecret: "key-secret",
+        accessToken: "token",
+        accessTokenSecret: "token-secret",
+      },
+    },
+    {
+      text: "Evidence report https://crowdzero.example/reports/report-1",
+      cardPath: "/api/cards/report-1",
+    },
+  );
+  assert.deepEqual(result, { status: "sent", postId: "post-456" });
+  assert.equal(calls.length, 3);
+  assert.match(calls[1].body!, /"media":"AQID"/);
+  assert.match(calls[2].body!, /"media_ids":\["media-123"\]/);
+});
 test("theme mappings distinguish identical crypto and stock tickers", () => {
   assert.equal(
     themeFor({

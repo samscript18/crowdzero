@@ -2,8 +2,22 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { runTool } from "@/lib/integrations";
+import { rateLimit } from "@/lib/rate-limit";
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
+  try {
+    const quota = await rateLimit(request, "mcp", 30);
+    if (!quota.allowed)
+      return Response.json(
+        { error: "Rate limit exceeded" },
+        { status: 429, headers: { "retry-after": String(quota.retryAfter) } },
+      );
+  } catch {
+    return Response.json(
+      { error: "Rate limiter unavailable" },
+      { status: 503 },
+    );
+  }
   const server = new McpServer({ name: "crowdzero", version: "0.1.0" });
   const w = z.enum(["1D", "7D", "30D"]).optional();
   const register = (

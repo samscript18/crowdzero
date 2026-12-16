@@ -46,7 +46,9 @@ Public receiver registration remains deferred with deployment. Telegram send per
 
 ## X
 
-Use `X_USER_ACCESS_TOKEN` for a user OAuth token with write access; the legacy `X_BEARER_TOKEN` variable remains supported. An application-only bearer token does not establish user publication permission. `npm run connections -- --live` verifies user identity but cannot prove tweet.write until a write is explicitly tested.
+Text posts use OAuth 1.0a user-context signing when all four `X_API_KEY`, `X_API_KEY_SECRET`, `X_ACCESS_TOKEN`, and `X_ACCESS_TOKEN_SECRET` values are configured. `X_USER_ACCESS_TOKEN` is an OAuth 2 user-context token with `media.write` used to upload the report card through `POST /2/media/upload`; the returned media ID is attached to `POST /2/tweets`. The legacy `X_BEARER_TOKEN` can still authenticate text posting where it has user write permissions, but it cannot authorize media upload. Current X media API documentation requires an OAuth 2 access token for the v2 upload endpoint: https://docs.x.com/x-api/media/upload-media.
+
+`PUBLISH_ALERTS` remains `false` by default. Automated delivery stores a `sending` record before a post request, records successful post IDs, and leaves ambiguous network outcomes as `unknown` to avoid reposting. It retries one rate-limited response after a bounded wait. To deliberately send one real stored divergence post and its card, run `npm run x:test -- --alert-id=<stored-divergence-id> --confirm-post`. This is an operator action that incurs X API usage and publishes publicly; do not run it without explicit approval. Without the flag, the command only prints usage. Read-only connection checks do not test write scopes.
 
 `PUBLISH_ALERTS` defaults to false. No test suite posts to X or sends Telegram messages. Enable external publication only once the account, intended destinations and data-use permission are confirmed.
 

@@ -6,6 +6,7 @@ import { scopedProof } from "@/lib/proof-scope";
 import { readRaw, readSnapshots } from "@/lib/store";
 import { hydrateEvidence } from "@/lib/materialized";
 import { connectionStatus } from "@/lib/connection-status";
+import { rateLimit } from "@/lib/rate-limit";
 import { WINDOWS, type Window } from "@/lib/types";
 export const dynamic = "force-dynamic";
 export async function GET(
@@ -13,6 +14,15 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   try {
+    const quota = await rateLimit(request, "rest", 90);
+    if (!quota.allowed)
+      return NextResponse.json(
+        { error: "Rate limit exceeded" },
+        {
+          status: 429,
+          headers: { "retry-after": String(quota.retryAfter) },
+        },
+      );
     const { path } = await params;
     const q = new URL(request.url).searchParams;
     const window = q.get("window") ?? "7D";

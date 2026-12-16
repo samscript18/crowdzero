@@ -235,7 +235,10 @@ export interface Alert extends Finding {
   entryPrice: number | null;
   outcome: number | null;
   evaluatedAt: string | null;
-  deliveries?: Record<string, { status: string; at: string; error?: string }>;
+  deliveries?: Record<
+    string,
+    { status: string; at: string; error?: string; postId?: string }
+  >;
 }
 export interface ProofRow {
   name: string;

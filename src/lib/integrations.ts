@@ -3,6 +3,7 @@ import { database, readAlerts, saveAlert, acquireLock } from "./store";
 import { exposure } from "./engines";
 import type { Alert, Window } from "./types";
 import { fullReputation } from "./materialized";
+import { oauth1Credentials, publishXPost, XAmbiguousError } from "./x-api";
 export const toolDefinitions = [
   {
     name: "get_trader_score",
@@ -167,6 +168,65 @@ export function xAlertText(a: Alert) {
   const title = `CROWDZERO · ${a.title}\n${a.summary}`;
   return `${title.slice(0, Math.max(0, 280 - suffix.length))}${suffix}`;
 }
+export async function publishXAlertForOperator(alertId: string) {
+  const alert = (await readAlerts()).find((a) => a.id === alertId);
+  if (!alert || alert.kind !== "divergence")
+    throw new Error("A stored divergence alert ID is required");
+  if (
+    ["sent", "sending", "unknown"].includes(alert.deliveries?.x?.status ?? "")
+  )
+    throw new Error("This alert already has a sent or ambiguous X delivery");
+  const credentials = oauth1Credentials(process.env);
+  if (!process.env.X_USER_ACCESS_TOKEN)
+    throw new Error(
+      "X_USER_ACCESS_TOKEN with media.write is required for the operator card post",
+    );
+  alert.deliveries = {
+    ...alert.deliveries,
+    x: { status: "sending", at: new Date().toISOString() },
+  };
+  await saveAlert(alert);
+  try {
+    const result = await publishXPost(
+      {
+        credentials,
+        bearerToken:
+          process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN,
+        mediaBearerToken: process.env.X_USER_ACCESS_TOKEN,
+        appUrl: process.env.APP_URL ?? "http://localhost:3000",
+      },
+      {
+        text: xAlertText(alert),
+        cardPath: process.env.X_USER_ACCESS_TOKEN
+          ? `/api/cards/${encodeURIComponent(alert.id)}`
+          : undefined,
+      },
+    );
+    if (result.status !== "sent")
+      throw new Error("X rate limited operator post");
+    alert.deliveries.x = {
+      status: "sent",
+      at: new Date().toISOString(),
+      postId: result.postId,
+    };
+    await saveAlert(alert);
+    return { status: result.status, postId: result.postId };
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Publication failed";
+    alert.deliveries.x = {
+      status:
+        error instanceof XAmbiguousError ||
+        /timeout|fetch failed|network|socket/i.test(message)
+          ? "unknown"
+          : "failed",
+      at: new Date().toISOString(),
+      error: message,
+    };
+    await saveAlert(alert);
+    throw error;
+  }
+}
 export async function publishAlerts() {
   if (process.env.PUBLISH_ALERTS !== "true") return { enabled: false, sent: 0 };
   const unlock = await acquireLock("alert-publication", 3600);
@@ -224,35 +284,81 @@ async function deliverAlerts() {
       }
       await saveAlert(a);
     }
+    const xConfigured = !!(
+      process.env.X_API_KEY ||
+      process.env.X_USER_ACCESS_TOKEN ||
+      process.env.X_BEARER_TOKEN
+    );
+    const priorX = a.deliveries?.x;
     if (
-      (process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN) &&
+      xConfigured &&
       a.kind === "divergence" &&
-      a.deliveries?.x?.status !== "sent"
+      !["sent", "sending", "unknown"].includes(priorX?.status ?? "")
     ) {
+      a.deliveries = {
+        ...a.deliveries,
+        x: { status: "sending", at: new Date().toISOString() },
+      };
+      await saveAlert(a);
       try {
-        const r = await fetch("https://api.x.com/2/tweets", {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${process.env.X_USER_ACCESS_TOKEN ?? process.env.X_BEARER_TOKEN}`,
-            "content-type": "application/json",
+        const credentials = oauth1Credentials(process.env);
+        let result = await publishXPost(
+          {
+            credentials,
+            bearerToken:
+              process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN,
+            mediaBearerToken: process.env.X_USER_ACCESS_TOKEN,
+            appUrl: process.env.APP_URL ?? "http://localhost:3000",
           },
-          body: JSON.stringify({ text: xAlertText(a) }),
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!r.ok) throw new Error(`X publication failed (${r.status})`);
-        a.deliveries = {
-          ...a.deliveries,
-          x: { status: "sent", at: new Date().toISOString() },
-        };
-        sent++;
+          {
+            text: xAlertText(a),
+            cardPath: process.env.X_USER_ACCESS_TOKEN
+              ? `/api/cards/${encodeURIComponent(a.id)}`
+              : undefined,
+          },
+        );
+        if (result.status === "rate_limited") {
+          const delay = Math.min(Math.max(result.retryAfter, 1), 60) * 1000;
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          result = await publishXPost(
+            {
+              credentials,
+              bearerToken:
+                process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN,
+              mediaBearerToken: process.env.X_USER_ACCESS_TOKEN,
+              appUrl: process.env.APP_URL ?? "http://localhost:3000",
+            },
+            {
+              text: xAlertText(a),
+              cardPath: process.env.X_USER_ACCESS_TOKEN
+                ? `/api/cards/${encodeURIComponent(a.id)}`
+                : undefined,
+            },
+          );
+        }
+        a.deliveries.x =
+          result.status === "sent"
+            ? {
+                status: "sent",
+                at: new Date().toISOString(),
+                postId: result.postId,
+              }
+            : {
+                status: "failed",
+                at: new Date().toISOString(),
+                error: "X rate limit persisted after bounded retry",
+              };
+        if (result.status === "sent") sent++;
       } catch (e) {
-        a.deliveries = {
-          ...a.deliveries,
-          x: {
-            status: "failed",
-            at: new Date().toISOString(),
-            error: e instanceof Error ? e.message : "Publication failed",
-          },
+        const message = e instanceof Error ? e.message : "Publication failed";
+        a.deliveries.x = {
+          status:
+            e instanceof XAmbiguousError ||
+            /timeout|fetch failed|network|socket/i.test(message)
+              ? "unknown"
+              : "failed",
+          at: new Date().toISOString(),
+          error: message,
         };
       }
       await saveAlert(a);
