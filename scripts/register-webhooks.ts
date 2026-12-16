@@ -1,3 +1,4 @@
+import { configureTelegramMenu } from "../src/lib/telegram-menu";
 import { requireCentaurPermission } from "../src/lib/centaur-permission";
 import { connectionStatus } from "../src/lib/connection-status";
 const status = connectionStatus(),
@@ -54,7 +55,8 @@ try {
     );
     if (!r.ok || !(await r.json()).ok)
       throw new Error("Telegram registration rejected");
-    console.log("Telegram webhook registered");
+    await configureTelegramMenu(process.env.TELEGRAM_BOT_TOKEN);
+    console.log("Telegram webhook and command menu registered");
   } else {
     if (!process.env.CENTAUR_API_KEY)
       throw new Error("Configure CENTAUR_API_KEY");

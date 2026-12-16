@@ -4,10 +4,10 @@ import {
   withCentaurRequest,
 } from "@/lib/centaur-permission";
 import { workspaceDataState } from "@/lib/workspace-state";
-import { WorkspaceAccessPrompt } from "@/components/workspace-access-prompt";
 import { PersonalWorkspace } from "@/components/personal-workspace";
 import { userAccess } from "@/lib/user-access";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import { analyze } from "@/lib/service";
 import { emptyRaw, type Analysis, type Window } from "@/lib/types";
 import Dashboard from "@/components/dashboard";
@@ -17,11 +17,18 @@ import { hydrateEvidence } from "@/lib/materialized";
 import { readRaw, readSnapshots } from "@/lib/store";
 import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
+// Deduplicate only within this server render; never cache sessions across requests.
+const verifiedAccess = cache(() => userAccess());
 async function metadata({
   params,
 }: {
   params: Promise<{ route?: string[] }>;
 }): Promise<Metadata> {
+  try {
+    await verifiedAccess();
+  } catch {
+    return { title: "Sign in", robots: { index: false, follow: false } };
+  }
   const { route = [] } = await params;
   if (
     [
@@ -95,6 +102,14 @@ async function Page({
     "/dashboard" +
     (route.length ? "/" + route.map(encodeURIComponent).join("/") : "") +
     (query.size ? "?" + query : "");
+  let isAdmin = false;
+  try {
+    const access = await verifiedAccess();
+    isAdmin = (access.user as { role?: string }).role === "ADMIN";
+  } catch {
+    redirect("/login?next=" + encodeURIComponent(destination));
+  }
+  if (route[0] === "source-status" && !isAdmin) notFound();
   const page =
     route[0] === "settings"
       ? "account"
@@ -113,21 +128,6 @@ async function Page({
     ].includes(page) &&
     route.length === 1
   ) {
-    try {
-      await userAccess(page === "account");
-    } catch (error) {
-      const reason =
-        error instanceof Error && error.message === "UNAUTHORIZED"
-          ? "guest"
-          : "unavailable";
-      return (
-        <WorkspaceAccessPrompt
-          page={page}
-          destination={destination}
-          reason={reason}
-        />
-      );
-    }
     return <PersonalWorkspace key={page} page={page} />;
   }
   if (
@@ -188,7 +188,17 @@ async function Page({
   return (
     <Dashboard
       analysis={prepareView(
-        analysis,
+        isAdmin
+          ? analysis
+          : {
+              ...analysis,
+              raw: {
+                ...analysis.raw,
+                coverage: analysis.raw.coverage.map(
+                  ({ error: _error, ...record }) => record,
+                ),
+              },
+            },
         page,
         route[1] ? decodeURIComponent(route[1]) : undefined,
       )}
@@ -208,6 +218,9 @@ export default async function Workspace(props: Parameters<typeof Page>[0]) {
 export async function generateMetadata(props: Parameters<typeof metadata>[0]) {
   return withCentaurRequest(
     new Request("http://localhost", { headers: await headers() }),
-    () => metadata(props),
+    async () => ({
+      ...(await metadata(props)),
+      robots: { index: false, follow: false },
+    }),
   );
 }

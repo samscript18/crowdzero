@@ -1,74 +1,43 @@
+import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
-test("all product surfaces load without browser exceptions", async ({
+test("legacy analytical pages require login and preserve the requested horizon", async ({
   page,
 }) => {
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (error) => errors.push(error.message));
   for (const route of [
-    "/dashboard",
-    "/traders",
-    "/consensus",
-    "/exposure",
-    "/proof",
-    "/reports",
-    "/dashboard/methodology",
-    "/dashboard/integrations",
-    "/dashboard/source-status",
+    "traders",
+    "consensus",
+    "exposure",
+    "proof",
+    "reports",
   ]) {
-    await page.goto(route);
-    await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.locator("aside")).toContainText("CROWDZERO");
-    await expect(page.locator("body")).not.toContainText("Application error");
+    await page.goto(`/${route}?window=1D`);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/login" &&
+        url.searchParams.get("next") === `/dashboard/${route}?window=1D`,
+    );
+    await expect(page.locator("aside.sidebar")).toHaveCount(0);
   }
   expect(errors).toEqual([]);
-  await page.goto("/dashboard");
-  await page.evaluate(() => localStorage.setItem("crowdzero:theme", "dark"));
-  await page.reload();
-  await page.getByRole("button", { name: "Switch to light mode" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.goto("/dashboard");
-  await expect(page.locator("main.content > div").last()).toHaveCSS(
-    "opacity",
-    "1",
-  );
-  await page.screenshot({
-    path: "output/screenshots/overview-desktop.png",
-    fullPage: true,
-  });
 });
-test("horizon switches, follow preferences, and mobile navigation work", async ({
-  page,
-}) => {
-  await page.goto("/traders");
-  const follow = page.getByRole("button", { name: /^Follow / }).first();
-  if (await follow.count()) {
-    await follow.click();
-    await expect(page).toHaveURL(/\/login/);
-    await page.goto("/dashboard/traders");
-  }
-  await page.getByRole("link", { name: "1D", exact: true }).click();
-  await expect(page).toHaveURL(/window=1D/, { timeout: 45000 });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Exposure map" })
-    .click();
-  await expect(page.locator("h1")).toHaveText("Exposure map");
+test("dashboard sign-in remains usable on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/dashboard/watchlist?view=mine");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/login" &&
+      url.searchParams.get("next") === "/dashboard/watchlist?view=mine",
+  );
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
+      () => document.documentElement.scrollWidth <= innerWidth,
     ),
-  ).toBeTruthy();
-  await page.screenshot({
-    path: "output/screenshots/exposure-mobile.png",
-    fullPage: true,
-  });
+  ).toBe(true);
 });
 test("public API validates horizons and protects mutations", async ({
   request,
@@ -136,15 +105,20 @@ test("live evidence opens in trader profiles, asset views and report cards", asy
   request,
 }) => {
   test.skip(
-    process.env.CENTAUR_TEST_ANALYTICS !== "true",
-    "Requires an explicit source distribution grant or authenticated local testing",
+    process.env.CENTAUR_TEST_ANALYTICS !== "true" ||
+      !process.env.WORKSPACE_AUTH_STORAGE_STATE,
+    "Requires source permission and isolated authenticated browser storage state",
   );
+  const state = JSON.parse(
+    await readFile(process.env.WORKSPACE_AUTH_STORAGE_STATE!, "utf8"),
+  );
+  await page.context().addCookies(state.cookies);
   const traders = await (await request.get("/api/v1/traders")).json();
   const t = traders.data.find((t: { calls: number }) => t.calls > 0);
   expect(t).toBeTruthy();
   await page.goto(`/traders/${t.traderId}`);
   await expect(
-    page.getByRole("heading", { name: "The score, call by call" }),
+    page.getByRole("heading", { name: "The calls behind the score" }),
   ).toBeVisible();
   const score = await (
     await request.get(`/api/v1/traders/${t.traderId}`)

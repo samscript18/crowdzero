@@ -1,6 +1,6 @@
 # Accounts implementation and external setup
 
-The public site is `/`; analytics live under `/dashboard`. Old trader, consensus, exposure, proof and report links redirect while preserving query parameters. REST, MCP, report cards and webhook URLs are unchanged.
+The public site is `/`; all `/dashboard` pages require a verified, non-suspended signed-in account. Guests and invalid sessions redirect to `/login?next=...`, preserving the requested path and query. Page data and report metadata are guarded on the server before analytical reads; dashboard metadata is not indexed. REST, MCP and cards retain their existing source-permission contracts. Analytics live under `/dashboard`. Old trader, consensus, exposure, proof and report links redirect while preserving query parameters. REST, MCP, report cards and webhook URLs are unchanged.
 
 Better Auth 1.7.30 uses its MongoDB adapter with the existing pooled connection. Authentication collections are `user`, `account`, `session`, `verification` and database rate-limit records. Email and provider identity indexes are unique. Expiring sessions and verification records use TTL indexes. OAuth credentials are encrypted using the authentication secret. New roles default to USER and cannot be supplied by clients.
 
@@ -49,3 +49,9 @@ Legal source for review: [Nigeria Data Protection Act 2023, NDPC](https://ndpc.g
 ## Demonstration checklist
 
 Open the landing page and five engine pages. Explore `/dashboard`, a trader, asset, historical proof and a report card. Show the methodology and source coverage. Run the isolated test suite to demonstrate password verification and provider-conflict rejection. With approved external credentials, create an account, follow a trader, create a watchlist, save a report and inspect count-based exposure. Demonstrate Telegram linking only after authorized webhook registration. Use a separately assigned administrator for user management. Keep all public and personal publication gates disabled unless explicitly authorized.
+
+Telegram discovery: the public footer and account Connections section link to the shared broadcast channel, independently of personal account linking. `/start` and successful linking show command examples; `/help` repeats them. `/score` accepts an exact source username (with or without @), profile slug, or positive trader ID; `/consensus` accepts an asset symbol or full name. Missing arguments, absent records and unavailable analytics return explanatory replies. `scripts/register-webhooks.ts --service=telegram --apply` also registers Telegram’s native command menu. The registered menu can be verified with `getMyCommands` without sending chat messages.
+
+Telegram command discovery includes default and private-chat command menus plus a persistent command keyboard on private bot replies. Username matching is case insensitive and exact; ambiguous source usernames require a numeric ID.
+
+Platform X and public Telegram publishing are automatic worker operations when `PUBLISH_ALERTS=true` and the required credentials/source grants are configured. They do not require per-alert approval. `PUBLICATION_APPROVAL_REQUIRED` and the legacy approval API remain accepted for configuration/API compatibility, but do not gate the automatic worker. The admin Publishing page monitors delivery and supports recovery of definitively failed attempts; suppression, durable claims, rate-limit cooldowns, and ambiguous-delivery protections still apply. No user-level publishing mode or personal X posting is provided.

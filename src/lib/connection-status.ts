@@ -28,6 +28,11 @@ export function connectionStatus(
       channel: present("TELEGRAM_CHANNEL_ID"),
     },
     x: {
+      publishingOAuthConfigured: [
+        "X_PUBLISH_CLIENT_ID",
+        "X_PUBLISH_CLIENT_SECRET",
+        "X_PUBLISH_ACCOUNT_USERNAME",
+      ].every(present),
       userToken: present("X_USER_ACCESS_TOKEN"),
       authMode: env.X_PUBLISH_AUTH_MODE || "oauth2",
       legacyCredentials: [

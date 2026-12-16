@@ -1,4 +1,6 @@
 "use client";
+import { useId } from "react";
+import { useReducedMotion } from "framer-motion";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -13,10 +15,10 @@ import {
   ReferenceLine,
 } from "recharts";
 const tooltip = {
-  background: "#1a211e",
-  border: "1px solid #364137",
+  background: "var(--panel)",
+  border: "1px solid var(--line)",
   borderRadius: 10,
-  color: "#f5f3e9",
+  color: "var(--ivory)",
   fontSize: 12,
 };
 export function HistoryChart({
@@ -28,6 +30,8 @@ export function HistoryChart({
   keys?: string[];
   height?: number;
 }) {
+  const reduced = useReducedMotion();
+  const gradient = useId().replaceAll(":", "");
   if (!data.length)
     return (
       <div className="chart-empty" style={{ height }}>
@@ -42,21 +46,21 @@ export function HistoryChart({
           margin={{ top: 12, right: 12, left: -20, bottom: 0 }}
         >
           <defs>
-            <linearGradient id="chart-lime" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#d8ff62" stopOpacity={0.2} />
-              <stop offset="100%" stopColor="#d8ff62" stopOpacity={0} />
+            <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--lime)" stopOpacity={0.2} />
+              <stop offset="100%" stopColor="var(--lime)" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="#26302a" vertical={false} />
+          <CartesianGrid stroke="var(--line)" vertical={false} />
           <XAxis
             dataKey="date"
-            tick={{ fill: "#87958b", fontSize: 10 }}
+            tick={{ fill: "var(--muted)", fontSize: 10 }}
             axisLine={false}
             tickLine={false}
           />
           <YAxis
             domain={[0, 100]}
-            tick={{ fill: "#87958b", fontSize: 10 }}
+            tick={{ fill: "var(--muted)", fontSize: 10 }}
             axisLine={false}
             tickLine={false}
           />
@@ -66,10 +70,11 @@ export function HistoryChart({
               key={key}
               type="monotone"
               dataKey={key}
-              stroke={i === 0 && keys.length > 1 ? "#77877e" : "#d8ff62"}
+              stroke={i === 0 && keys.length > 1 ? "#77877e" : "var(--lime)"}
               strokeWidth={2}
-              fill={i === keys.length - 1 ? "url(#chart-lime)" : "transparent"}
-              isAnimationActive={false}
+              fill={i === keys.length - 1 ? `url(#${gradient})` : "transparent"}
+              isAnimationActive={!reduced}
+              animationDuration={1100}
               dot={false}
             />
           ))}
@@ -83,6 +88,7 @@ export function CalibrationChart({
 }: {
   data: { bucket: string; samples: number; hitRate: number | null }[];
 }) {
+  const reduced = useReducedMotion();
   if (!data.some((d) => d.samples))
     return (
       <div className="chart-empty">No matured out-of-sample calls yet.</div>
@@ -91,15 +97,15 @@ export function CalibrationChart({
     <div style={{ height: 250, minWidth: 0 }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ left: -20, right: 10 }}>
-          <CartesianGrid stroke="#26302a" vertical={false} />
+          <CartesianGrid stroke="var(--line)" vertical={false} />
           <XAxis
             dataKey="bucket"
-            tick={{ fill: "#87958b", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 11 }}
             axisLine={false}
           />
           <YAxis
             domain={[0, 100]}
-            tick={{ fill: "#87958b", fontSize: 11 }}
+            tick={{ fill: "var(--muted)", fontSize: 11 }}
             axisLine={false}
           />
           <Tooltip contentStyle={tooltip} />
@@ -107,10 +113,11 @@ export function CalibrationChart({
           <Bar
             dataKey="hitRate"
             radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
+            isAnimationActive={!reduced}
+            animationDuration={1100}
           >
             {data.map((d, i) => (
-              <Cell key={i} fill={i === 4 ? "#d8ff62" : "#536844"} />
+              <Cell key={i} fill={i === 4 ? "var(--lime)" : "#536844"} />
             ))}
           </Bar>
         </BarChart>

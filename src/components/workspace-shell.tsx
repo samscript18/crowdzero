@@ -1,4 +1,8 @@
 "use client";
+import { ThemeToggle } from "./theme-provider";
+import { SessionLoader } from "./session-loader";
+import { BrandMark } from "./brand-mark";
+
 import {
   createContext,
   useContext,
@@ -19,17 +23,17 @@ import {
   Sparkles,
   BookOpen,
   Code2,
-  ArrowUpRight,
   Settings,
   Menu,
   ChevronRight,
-  Sun,
-  Moon,
+  ChevronDown,
+  UserRound,
   Search,
   Bell,
   Bookmark,
   Layers3,
   SlidersHorizontal,
+  LogOut,
 } from "lucide-react";
 import { workspaceTitles } from "@/lib/workspace-navigation";
 import type { WorkspaceDataState } from "@/lib/workspace-state";
@@ -41,9 +45,11 @@ type Identity = {
   email?: string;
   image?: string;
   termsAccepted?: boolean;
+  role?: "USER" | "ADMIN";
 };
 type WorkspaceContextValue = {
   search: string;
+  previousPath: string | null;
   setSearch: (value: string) => void;
   user: Identity | null;
   identityState: "loading" | "guest" | "authenticated" | "unavailable";
@@ -61,16 +67,16 @@ export function useWorkspace() {
 const analytics = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "traders", label: "Traders", icon: Users },
-  { id: "consensus", label: "Consensus", icon: BarChart3 },
-  { id: "exposure", label: "Exposure map", icon: Network },
-  { id: "proof", label: "Proof", icon: ShieldCheck },
-  { id: "reports", label: "Intelligence", icon: Sparkles },
+  { id: "consensus", label: "Market views", icon: BarChart3 },
+  { id: "exposure", label: "Shared risks", icon: Network },
+  { id: "proof", label: "Past results", icon: ShieldCheck },
+  { id: "reports", label: "Market reports", icon: Sparkles },
   { id: "methodology", label: "Methodology", icon: BookOpen },
 ];
 const personal = [
   { id: "following", label: "Following", icon: Users },
   { id: "watchlist", label: "Watchlists", icon: Layers3 },
-  { id: "my-exposure", label: "My Exposure", icon: Network },
+  { id: "my-exposure", label: "My shared risks", icon: Network },
   { id: "saved", label: "Saved Reports", icon: Bookmark },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "alerts", label: "Alert Preferences", icon: SlidersHorizontal },
@@ -78,10 +84,12 @@ const personal = [
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const pathname = usePathname(),
     query = useSearchParams();
-  const page = pathname.split("/")[2] || "overview";
+  const isAdministration =
+    pathname === "/admin" || pathname.startsWith("/admin/");
+  const page = isAdministration
+    ? "administration"
+    : pathname.split("/")[2] || "overview";
   const [mobile, setMobile] = useState(false),
-    [theme, setTheme] = useState<"light" | "dark">("light"),
-    [themeReady, setThemeReady] = useState(false),
     [search, setSearch] = useState(""),
     [user, setUser] = useState<Identity | null>(null),
     [identityState, setIdentityState] =
@@ -91,6 +99,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     [signingOut, setSigningOut] = useState(false),
     [accountError, setAccountError] = useState("");
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const lastPath = useRef<string | null>(null);
+  const [previousPath, setPreviousPath] = useState<string | null>(null);
+  const currentPath = pathname + (query.size ? "?" + query.toString() : "");
+  useEffect(() => {
+    if (lastPath.current && lastPath.current !== currentPath)
+      setPreviousPath(lastPath.current);
+    lastPath.current = currentPath;
+  }, [currentPath]);
   async function refreshNotifications() {
     try {
       const r = await fetch("/api/user/notifications", { cache: "no-store" });
@@ -133,13 +149,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     return () => clearInterval(timer);
   }, [identityState]);
   useEffect(() => {
-    const saved = localStorage.getItem("crowdzero:theme");
-    const next = saved === "dark" ? "dark" : "light";
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    setThemeReady(true);
-  }, []);
-  useEffect(() => {
     setMobile(false);
     setSearch("");
     if (accountMenu.current) accountMenu.current.open = false;
@@ -174,21 +183,15 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   );
   const login = "/login?next=" + encodeURIComponent(destination),
     signup = "/signup?next=" + encodeURIComponent(destination);
-  const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("crowdzero:theme", next);
-  };
   const sourceLabel = !sourceState
-    ? "SOURCE STATUS"
+    ? "Data status"
     : sourceState.kind === "restricted"
-      ? "ACCESS RESTRICTED"
+      ? "Access restricted"
       : sourceState.kind === "unavailable"
-        ? "UNAVAILABLE"
+        ? "Unavailable"
         : sourceState.kind === "pending"
-          ? "INGESTION PENDING"
-          : "DATA AVAILABLE";
+          ? "Awaiting update"
+          : "Data available";
   async function signout() {
     setSigningOut(true);
     setAccountError("");
@@ -199,7 +202,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         body: "{}",
       });
       if (!r.ok) throw Error();
-      window.location.assign("/dashboard");
+      window.location.assign("/login");
     } catch {
       setAccountError("Unable to sign out. Please retry.");
       setSigningOut(false);
@@ -217,6 +220,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     <Context.Provider
       value={{
         search,
+        previousPath,
         setSearch,
         user,
         identityState,
@@ -235,10 +239,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           />
           <aside className={`sidebar ${mobile ? "open" : ""}`}>
             <Link className="brand" href="/dashboard">
-              <span className="brand-mark" />
+              <BrandMark />
               CROWDZERO
             </Link>
-            <div className="workspace-label">THE INTELLIGENCE WORKSPACE</div>
+            <div className="workspace-label">MARKET OVERVIEW</div>
             <nav className="nav" aria-label="Main navigation">
               {analytics.map((n) => (
                 <Link
@@ -256,7 +260,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               ))}
             </nav>
             <div className="workspace-label personal-nav-label">
-              PERSONAL WORKSPACE
+              YOUR WORKSPACE
             </div>
             <nav className="nav" aria-label="Personal Workspace">
               {personal.map((n) => (
@@ -286,8 +290,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   href="/dashboard/integrations"
                 >
                   <Code2 size={16} />
-                  <span>For agents & builders</span>
-                  <ArrowUpRight size={11} />
+                  <span>Developer tools</span>
                 </Link>
                 <Link
                   className={
@@ -296,15 +299,27 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   href="/dashboard/settings"
                 >
                   <Settings size={16} />
-                  <span>Workspace settings</span>
+                  <span>Account settings</span>
                 </Link>
-                <Link
-                  className={page === "source-status" ? "active" : ""}
-                  href="/dashboard/source-status"
-                >
-                  <ShieldCheck size={16} />
-                  <span>Source diagnostics</span>
-                </Link>
+                {user?.role === "ADMIN" && (
+                  <Link
+                    className={page === "source-status" ? "active" : ""}
+                    href="/dashboard/source-status"
+                  >
+                    <ShieldCheck size={16} />
+                    <span>Data status</span>
+                  </Link>
+                )}
+                {user?.role === "ADMIN" && (
+                  <Link
+                    href="/admin"
+                    className={isAdministration ? "active" : ""}
+                    aria-current={isAdministration ? "page" : undefined}
+                  >
+                    <ShieldCheck size={16} />
+                    <span>Administration</span>
+                  </Link>
+                )}
               </nav>
               <div className="data-source">
                 <small>INTELLIGENCE POWERED BY</small>
@@ -320,6 +335,16 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 <br />
                 Evidence you can inspect.
               </p>
+              {user && identityState === "authenticated" && (
+                <button
+                  className="sidebar-logout"
+                  onClick={signout}
+                  disabled={signingOut}
+                >
+                  <LogOut size={16} aria-hidden="true" />
+                  <span>{signingOut ? "Logging out…" : "Log out"}</span>
+                </button>
+              )}
             </div>
           </aside>
           <div className="main">
@@ -334,19 +359,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <div className="breadcrumbs">
                 <span>Workspace</span>
                 <ChevronRight size={10} />
-                <b>{workspaceTitles[page] || "Workspace"}</b>
+                <b>
+                  {isAdministration
+                    ? "Administration"
+                    : workspaceTitles[page] || "Workspace"}
+                </b>
               </div>
               <div className="topbar-right">
-                <button
-                  className="theme-toggle"
-                  onClick={toggleTheme}
-                  disabled={!themeReady}
-                  aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-                  title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-                >
-                  {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-                  <span>{theme === "dark" ? "Light" : "Dark"}</span>
-                </button>
+                <ThemeToggle />
                 <div className="search">
                   <Search size={13} />
                   <input
@@ -357,15 +377,17 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   />
                   <span className="kbd">⌕</span>
                 </div>
-                <Link
-                  className="small muted row workspace-source-label"
-                  href="/dashboard/source-status"
-                >
-                  <span
-                    className={`dot ${sourceState?.measured ? "" : "off"}`}
-                  />
-                  {sourceLabel}
-                </Link>
+                {user?.role === "ADMIN" && (
+                  <Link
+                    className={`workspace-source-label source-pill ${sourceState?.measured ? "source-ready" : "source-idle"}`}
+                    href="/dashboard/source-status"
+                  >
+                    <span
+                      className={`dot ${sourceState?.measured ? "" : "off"}`}
+                    />
+                    {sourceLabel}
+                  </Link>
+                )}
                 {user && identityState === "authenticated" ? (
                   <>
                     <Link
@@ -374,41 +396,59 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                       aria-label={`Notifications, ${unread === null ? "unread count unavailable" : unread + " unread"}`}
                     >
                       <Bell size={16} />
-                      {unread !== null && (
-                        <span className="mini">{unread}</span>
+                      {unread !== null && unread > 0 && (
+                        <span className="notification-count" aria-hidden="true">
+                          {unread > 99 ? "99+" : unread}
+                        </span>
                       )}
                     </Link>
                     <details className="account-dropdown" ref={accountMenu}>
                       <summary
-                        className="avatar-self"
+                        className="account-trigger"
                         aria-label={`Account menu for ${user.name}`}
                       >
-                        {user.image && safeUrl(user.image) ? (
-                          <img src={safeUrl(user.image)!} alt="" />
-                        ) : (
-                          initials
-                        )}
+                        <span className="avatar-self">
+                          {user.image && safeUrl(user.image) ? (
+                            <img src={safeUrl(user.image)!} alt="" />
+                          ) : (
+                            initials
+                          )}
+                        </span>
+                        <span className="account-identity">
+                          <strong>{user.name}</strong>
+                          <small>Personal workspace</small>
+                        </span>
+                        <ChevronDown
+                          className="account-chevron"
+                          size={14}
+                          aria-hidden="true"
+                        />
                       </summary>
                       <div className="account-menu">
                         <strong>{user.name}</strong>
                         <span className="small muted">{user.email}</span>
-                        <Link href="/dashboard/settings">Account settings</Link>
+                        <Link href="/dashboard/settings">
+                          <UserRound size={16} aria-hidden="true" /> Account
+                          settings
+                        </Link>
                         <Link href="/dashboard/notifications">
+                          <Bell size={16} aria-hidden="true" />
                           Notifications
                           {unread === null ? "" : ` (${unread} unread)`}
                         </Link>
                         <button
-                          className="button small"
+                          className="account-signout"
                           onClick={signout}
                           disabled={signingOut}
                         >
+                          <LogOut size={16} aria-hidden="true" />
                           {signingOut ? "Signing out…" : "Sign out"}
                         </button>
-                        {accountError && <p role="alert">{accountError}</p>}
                       </div>
                     </details>
-                    <span className="account-name small">{user.name}</span>
                   </>
+                ) : identityState === "loading" ? (
+                  <SessionLoader inline title="Checking session" />
                 ) : identityState === "unavailable" ? (
                   <button
                     className="button small"
@@ -429,15 +469,20 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               </div>
             </header>
             <main className="content" id="workspace-content">
+              {accountError && (
+                <p className="status-strip error" role="alert">
+                  {accountError}
+                </p>
+              )}
               {children}
               <footer className="footer">
                 <span>
                   © {new Date().getFullYear()} CROWDZERO · Built on evidence.
                 </span>
                 <span>
-                  Public calls ≠ verified execution.{" "}
+                  A posted trade is not proof of a completed trade.{" "}
                   <Link href="/dashboard/methodology">
-                    Know the limits <ArrowUpRight size={9} />
+                    How to read the data
                   </Link>
                 </span>
               </footer>

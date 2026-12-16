@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
 import { Radio, Users } from "lucide-react";
 export function Empty({
-  title = "The evidence is on its way",
-  text = "Connect Centaur and run the first sync to populate this view.",
+  title = "Nothing to show yet",
+  text = "This page will update after the first data update is complete.",
   action,
+  icon: Icon = Radio,
 }: {
   title?: string;
   text?: string;
   action?: ReactNode;
+  icon?: typeof Radio;
 }) {
   return (
     <div className="empty">
-      <span className="empty-icon">
-        <Radio size={20} />
+      <span className="empty-icon" aria-hidden="true">
+        <Icon size={22} aria-hidden="true" />
       </span>
       <h3>{title}</h3>
       <p>{text}</p>
@@ -27,7 +29,7 @@ export function Panel({
   children,
   className = "",
 }: {
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   action?: ReactNode;
   children: ReactNode;

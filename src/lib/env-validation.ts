@@ -36,9 +36,16 @@ export function environmentIssues(
     if (
       !has("TELEGRAM_BOT_TOKEN") &&
       !has("X_USER_ACCESS_TOKEN") &&
+      !(
+        has("X_PUBLISH_CLIENT_ID") &&
+        has("X_PUBLISH_CLIENT_SECRET") &&
+        has("X_PUBLISH_ACCOUNT_USERNAME")
+      ) &&
       env.X_PUBLISH_AUTH_MODE !== "oauth1"
     )
-      issues.push("Publishing requires a Telegram bot or X user token");
+      issues.push(
+        "Publishing requires a Telegram bot, X user token or configured X publishing OAuth client",
+      );
     if (has("X_USER_ACCESS_TOKEN") && !has("APP_URL"))
       issues.push("X card publishing requires APP_URL");
   }
@@ -144,6 +151,19 @@ export function environmentIssues(
     !["oauth1", "oauth2"].includes(env.X_PUBLISH_AUTH_MODE)
   )
     issues.push("X_PUBLISH_AUTH_MODE must be oauth1 or oauth2");
+  if (has("X_PUBLISH_CLIENT_ID") || has("X_PUBLISH_CLIENT_SECRET")) {
+    requireKeys([
+      "X_PUBLISH_CLIENT_ID",
+      "X_PUBLISH_CLIENT_SECRET",
+      "X_PUBLISH_ACCOUNT_USERNAME",
+      "BETTER_AUTH_SECRET",
+    ]);
+    if (
+      env.X_PUBLISH_ACCOUNT_USERNAME &&
+      !/^@?[A-Za-z0-9_]{1,15}$/.test(env.X_PUBLISH_ACCOUNT_USERNAME)
+    )
+      issues.push("X_PUBLISH_ACCOUNT_USERNAME must be an X username");
+  }
   if (env.X_PUBLISH_AUTH_MODE === "oauth1")
     requireKeys([
       "X_PUBLISH_CONSUMER_KEY",

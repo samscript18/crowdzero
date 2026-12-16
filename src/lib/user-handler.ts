@@ -52,6 +52,8 @@ export function createUserHandler(
       if (request.method !== "GET") sameOrigin(request);
       const collection = db.collection("personal_" + resource);
       await collection.createIndex({ userId: 1, id: 1 }, { unique: true });
+      if (resource === "notifications")
+        await collection.createIndex({ userId: 1, createdAt: -1, id: -1 });
       if (request.method === "GET") {
         if (resource === "summary") {
           const [follows, lists, saved, notifications] = await Promise.all(
@@ -101,12 +103,17 @@ export function createUserHandler(
           return Response.json(
             {
               id: user.id,
+              role:
+                (user as { role?: string }).role === "ADMIN" ? "ADMIN" : "USER",
               name: user.name,
               email: user.email,
               createdAt: user.createdAt,
               termsAccepted: !!(await db
                 .collection("termsAcceptances")
                 .findOne({ userId: user.id, version: "2026-12-16" })),
+              telegramConnected: !!(await db
+                .collection("telegramLinks")
+                .findOne({ userId: user.id })),
               image: user.image,
               provider: (
                 await (
@@ -167,29 +174,82 @@ export function createUserHandler(
             { headers: noStore },
           );
         }
+        const queryParams = new URL(request.url).searchParams;
         if (
           resource === "notifications" &&
+          queryParams.get("refresh") !== "false" &&
+          !queryParams.has("cursor") &&
           centaurPermission("distribute") &&
           centaurPermission("store")
         )
           await refreshUserNotifications(db, userId, analyzeData);
-        const cursor = new URL(request.url).searchParams.get("cursor");
+        const cursor = queryParams.get("cursor");
+        const requestedId = resource === "saved" ? queryParams.get("id") : null;
+        const limit = z.coerce
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .catch(50)
+          .parse(queryParams.get("limit") || 50);
         const ownerFilter = {
           userId,
+          ...(requestedId ? { id: requestedId } : {}),
+          ...(resource === "notifications" ? { inApp: { $ne: false } } : {}),
           ...(resource === "notifications" && !centaurPermission("distribute")
             ? { kind: "security" }
             : {}),
         };
-        const query = cursor
-          ? { ...ownerFilter, id: { $gt: cursor } }
-          : ownerFilter;
+        const notificationFilter =
+          resource === "notifications" && queryParams.get("status") === "unread"
+            ? { readAt: null }
+            : {};
+        // Keep the ID cursor contract, but follow the same chronological order
+        // as the inbox. IDs break ties when notifications share a timestamp.
+        let cursorFilter: Record<string, unknown> = cursor
+          ? { id: { $gt: cursor } }
+          : {};
+        if (resource === "notifications" && cursor) {
+          const anchor = await collection.findOne({
+            ...ownerFilter,
+            id: cursor,
+          });
+          if (!anchor)
+            return Response.json(
+              { error: "Notification page expired. Refresh your inbox." },
+              { status: 400, headers: noStore },
+            );
+          cursorFilter = anchor.createdAt
+            ? {
+                $or: [
+                  { createdAt: { $lt: anchor.createdAt } },
+                  { createdAt: anchor.createdAt, id: { $lt: cursor } },
+                  { createdAt: null },
+                ],
+              }
+            : { createdAt: null, id: { $lt: cursor } };
+        }
+        const query = {
+          ...ownerFilter,
+          ...notificationFilter,
+          ...cursorFilter,
+        };
         const rows = await collection
           .find(query, { projection: { _id: 0, userId: 0 } })
-          .sort({ id: 1 })
-          .limit(51)
+          .sort(
+            resource === "notifications"
+              ? { createdAt: -1, id: -1 }
+              : { id: 1 },
+          )
+          .limit(limit + 1)
           .toArray();
         let display = rows;
-        if (["following", "saved"].includes(resource)) {
+        // Follow controls need only the saved IDs, not a full analytics read.
+        // Ownership and source-permission checks above still apply.
+        if (
+          resource === "saved" ||
+          (resource === "following" && queryParams.get("view") !== "ids")
+        ) {
           const a = await analyzeData();
           display = rows.map((row) => {
             if (resource === "following") {
@@ -200,6 +260,7 @@ export function createUserHandler(
               return {
                 ...row,
                 name: trader?.name,
+                avatarUrl: trader?.avatarUrl,
                 score: rep?.score,
                 calls: rep?.calls,
                 integrity: rep?.integrity,
@@ -218,10 +279,11 @@ export function createUserHandler(
         }
         return Response.json(
           {
-            rows: display.filter((row) => row.inApp !== false).slice(0, 50),
-            next: rows.length > 50 ? rows[49].id : null,
+            rows: display.filter((row) => row.inApp !== false).slice(0, limit),
+            next: rows.length > limit ? rows[limit - 1].id : null,
             ...(resource === "notifications"
               ? {
+                  total: await collection.countDocuments(ownerFilter),
                   unread: await collection.countDocuments({
                     ...ownerFilter,
                     readAt: null,

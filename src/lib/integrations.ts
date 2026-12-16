@@ -1,3 +1,5 @@
+import { connectedXPublishingOptions } from "./x-publishing-connection";
+import { traderIdForUsername } from "./trader-lookup";
 import { requireCentaurPermission } from "./centaur-permission";
 import { createHash } from "node:crypto";
 import { analyze } from "./service";
@@ -5,7 +7,7 @@ import { database, readAlerts, saveAlert, acquireLock } from "./store";
 import { exposure } from "./engines";
 import type { Alert, Window } from "./types";
 import { fullReputation } from "./materialized";
-import { xPublishingOptions, XAmbiguousError } from "./x-api";
+import { XAmbiguousError } from "./x-api";
 import { deliverXOnce } from "./x-delivery";
 export const toolDefinitions = [
   {
@@ -71,7 +73,10 @@ export async function runTool(name: string, args: Record<string, unknown>) {
       "Analytical evidence, not a trade instruction. Fixed-window returns exclude costs and sizing.",
   };
   if (name === "get_trader_score") {
-    const id = Number(args.traderId),
+    const id =
+        args.traderId === undefined && typeof args.username === "string"
+          ? traderIdForUsername(a.raw.traders, args.username)
+          : Number(args.traderId),
       r =
         (await fullReputation(id, window)) ??
         a.reputations.find((r) => r.traderId === id);
@@ -151,7 +156,11 @@ export async function saveSubscription(s: Subscription) {
     .collection("subscriptions")
     .updateOne({ chatId: s.chatId }, { $set: s }, { upsert: true });
 }
-export async function telegram(chatId: string, text: string) {
+export async function telegram(
+  chatId: string,
+  text: string,
+  replyMarkup?: Record<string, unknown>,
+) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
   const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -161,6 +170,7 @@ export async function telegram(chatId: string, text: string) {
       chat_id: chatId,
       text,
       link_preview_options: { is_disabled: true },
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     }),
     signal: AbortSignal.timeout(15000),
   });
@@ -215,11 +225,16 @@ async function sendStoredX(
   alert: Alert,
 ) {
   try {
-    const result = await deliverXOnce(db, alert, xPublishingOptions(), {
-      text: xAlertText(alert),
-      idempotencyKey: xIdempotencyKey(alert.id),
-      cardPath: `/api/cards/${encodeURIComponent(alert.id)}`,
-    });
+    const result = await deliverXOnce(
+      db,
+      alert,
+      await connectedXPublishingOptions(db),
+      {
+        text: xAlertText(alert),
+        idempotencyKey: xIdempotencyKey(alert.id),
+        cardPath: `/api/cards/${encodeURIComponent(alert.id)}`,
+      },
+    );
     if (result.status === "blocked") return result;
     alert.deliveries = {
       ...alert.deliveries,
@@ -263,10 +278,15 @@ export async function publishAlerts() {
     await unlock();
   }
 }
-async function deliverAlerts() {
-  const db = await database();
+export async function deliverAlerts({
+  loadDatabase = database,
+  loadAlerts = readAlerts,
+  sendX = sendStoredX,
+} = {}) {
+  requireCentaurPermission("publish");
+  const db = await loadDatabase();
   if (!db) throw new Error("MongoDB is required for publishing");
-  const alerts = (await readAlerts())
+  const alerts = (await loadAlerts())
     .filter(
       (a) =>
         a.window === "7D" && Date.now() - Date.parse(a.loggedAt) < 86400000,
@@ -282,15 +302,6 @@ async function deliverAlerts() {
       await db
         .collection("alertControls")
         .findOne({ alertId: a.id, suppressed: true })
-    )
-      continue;
-    if (
-      process.env.PUBLICATION_APPROVAL_REQUIRED === "true" &&
-      !(await db.collection("alertControls").findOne({
-        alertId: a.id,
-        approvedAt: { $exists: true },
-        suppressed: false,
-      }))
     )
       continue;
     const destinations = new Set<string>();
@@ -342,11 +353,14 @@ async function deliverAlerts() {
       await saveAlert(a);
     }
     const xConfigured =
+      !!(await db
+        .collection("platformIntegrations")
+        .findOne({ id: "x-publishing" })) ||
       !!process.env.X_USER_ACCESS_TOKEN ||
       process.env.X_PUBLISH_AUTH_MODE === "oauth1";
     if (xConfigured && a.kind === "divergence") {
       try {
-        const result = await sendStoredX(db, a);
+        const result = await sendX(db, a);
         if (
           result.status === "sent" &&
           !("recovered" in result && result.recovered)

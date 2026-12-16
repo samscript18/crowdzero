@@ -1,4 +1,16 @@
 "use client";
+import { useTraderFollows } from "./use-trader-follows";
+import { LoaderCircle } from "lucide-react";
+import {
+  readableSummary,
+  findingLabel,
+  positionLabel,
+} from "@/lib/display-copy";
+import { EntityAvatar } from "./entity-avatar";
+import { Pagination } from "./pagination";
+import { RefreshButton } from "./refresh-button";
+import { ArrowLeft, Bookmark, BookmarkCheck } from "lucide-react";
+import { WorkspaceContext } from "./workspace-context";
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { Empty, Panel, Stat } from "./workspace-components";
@@ -9,8 +21,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity,
-  ArrowRight,
-  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -20,7 +30,6 @@ import {
   Layers3,
   Network,
   Radio,
-  RefreshCw,
   ShieldCheck,
   Target,
   Users,
@@ -34,30 +43,28 @@ import { HistoryChart, CalibrationChart } from "./charts";
 
 const names: Record<string, string> = {
   overview: "Overview",
-  traders: "Trader intelligence",
-  consensus: "Consensus",
-  exposure: "Exposure map",
-  proof: "The proof engine",
-  reports: "Intelligence reports",
-  methodology: "Our methodology",
-  integrations: "Built for agents",
-  settings: "Source diagnostics",
+  traders: "Traders",
+  consensus: "Market views",
+  exposure: "Shared risks",
+  proof: "Past results",
+  reports: "Market reports",
+  methodology: "How scores work",
+  integrations: "Developer tools",
+  settings: "Data status",
 };
 const descriptions: Record<string, string> = {
-  overview:
-    "A clearer view of who to trust, what they believe, and the risk beneath it.",
-  traders:
-    "Verifiable performance over popularity. Meet the people behind the positions.",
+  overview: "See trader track records, current market views and shared risks.",
+  traders: "Compare traders by their past calls, not their follower counts.",
   consensus:
-    "The headline crowd. Centaur smart money. The traders who beat it.",
-  exposure: "Different tickers can still be the same bet. See the overlap.",
-  proof: "Every signal earns its credibility. The misses stay on the record.",
-  reports: "The findings worth a closer look, with the evidence to back them.",
+    "Compare the crowd with trader groups and a view that gives higher scores more weight.",
+  exposure: "See which assets and traders share the same market risks.",
+  proof:
+    "Review what happened after earlier calls and alerts, including losses.",
+  reports: "Read recent market changes and open the records behind them.",
   methodology:
-    "Every formula, every assumption, every limitation. Open to inspection.",
-  integrations: "Give trading agents an evidence check before they act.",
-  settings:
-    "Data connections, channel status, and the health of your workspace.",
+    "Learn how scores are calculated and how missing data affects them.",
+  integrations: "Connect your app or AI tools to CROWDZERO.",
+  settings: "Check data sources, recent updates and connection issues.",
 };
 const fmt = (n: number | null | undefined, d = 0) =>
   n === null || n === undefined || !Number.isFinite(n)
@@ -76,21 +83,10 @@ const date = (s: string | null | undefined) =>
         timeZone: "UTC",
       })
     : "Not synced";
-const initials = (s: string) =>
-  s
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((x) => x[0])
-    .join("")
-    .toUpperCase();
 function AssetName({ asset }: { asset: Asset | undefined }) {
   return (
     <div className="asset-cell">
-      <span
-        className={`asset-icon ${asset?.resolvedAssetClass === "stocks" ? "stock" : ""}`}
-      >
-        {asset?.symbol === "BTC" ? "₿" : (asset?.symbol.slice(0, 2) ?? "?")}
-      </span>
+      <EntityAvatar src={asset?.logoUrl} name={asset?.symbol || "?"} asset />
       <div>
         {asset?.symbol ?? "Unknown asset"}
         <span className="cell-label">
@@ -208,7 +204,7 @@ function Leaders({ a, limit = 5 }: { a: Analysis; limit?: number }) {
             key={t.id}
           >
             <span className="rank">{String(i + 1).padStart(2, "0")}</span>
-            <span className="trader-avatar">{initials(t.name)}</span>
+            <EntityAvatar src={t.avatarUrl} name={t.name} />
             <div className="grow">
               <strong>{t.name}</strong>
               <span className="cell-label">
@@ -238,9 +234,8 @@ function FindingRow({ f }: { f: Finding }) {
       </span>
       <div className="grow">
         <h3>{f.title}</h3>
-        <p>{f.summary}</p>
+        <p>{readableSummary(f.summary)}</p>
       </div>
-      <ArrowUpRight size={13} className="muted" />
     </Link>
   );
 }
@@ -259,7 +254,57 @@ export default function Dashboard({
     pathname = usePathname(),
     query = useSearchParams(),
     reduced = useReducedMotion();
-  const { search, setSearch, user, setSourceState } = useWorkspace();
+  const { search, setSearch, user, setSourceState, previousPath } =
+    useWorkspace();
+  const [pages, setPages] = useState<Record<string, number>>({});
+  function currentPage(key: string, count: number) {
+    return Math.max(1, Math.min(pages[key] || 1, Math.ceil(count / 12)));
+  }
+  function pageRows<T>(key: string, rows: T[]) {
+    const p = currentPage(key, rows.length);
+    return rows.slice((p - 1) * 12, p * 12);
+  }
+  function pager(key: string, count: number) {
+    return (
+      <Pagination
+        page={currentPage(key, count)}
+        total={count}
+        label={key}
+        onChange={(p) => setPages((old) => ({ ...old, [key]: p }))}
+      />
+    );
+  }
+  const [savedState, setSavedState] = useState<
+    "loading" | "saved" | "unsaved" | "error"
+  >("loading");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setSavedState(user ? "loading" : "unsaved");
+    if (!user || page !== "reports" || !detail) return;
+    fetch("/api/user/saved?id=" + encodeURIComponent(detail), {
+      cache: "no-store",
+    })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((data) => {
+        if (active)
+          setSavedState(
+            data.rows.some((r: { id: string }) => r.id === detail)
+              ? "saved"
+              : "unsaved",
+          );
+      })
+      .catch(() => {
+        if (active) setSavedState("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, page, detail]);
+
   useEffect(() => {
     setSourceState(dataState);
   }, [dataState.kind, dataState.title, setSourceState]);
@@ -291,8 +336,15 @@ export default function Dashboard({
       active = false;
     };
   }, [user?.id, a.window]);
-  const [follows, setFollows] = useState<number[]>([]),
-    [toast, setToast] = useState<{ text: string; error?: boolean } | null>(
+  const {
+    follows,
+    pending: pendingFollows,
+    loading: followsLoading,
+    loadError: followsError,
+    toggleFollow,
+    retry: retryFollows,
+  } = useTraderFollows();
+  const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(
       null,
     ),
     [scope, setScope] = useState("all"),
@@ -302,16 +354,10 @@ export default function Dashboard({
     [status, setStatus] = useState<Record<string, unknown> | null>(null),
     [origin, setOrigin] = useState("https://your-deployment.example");
   useEffect(() => {
-    setOrigin(window.location.origin);
-  }, []);
+    setPages({});
+  }, [page, detail, search, filter, sort, scope, a.window]);
   useEffect(() => {
-    fetch("/api/user/following")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data)
-          setFollows(data.rows.map((row: { id: string }) => Number(row.id)));
-      })
-      .catch(() => {});
+    setOrigin(window.location.origin);
   }, []);
   useEffect(() => {
     if (!toast) return;
@@ -328,40 +374,28 @@ export default function Dashboard({
   const notify = (text: string, isError = false) =>
     setToast({ text, error: isError });
   const follow = async (id: number) => {
-    const removing = follows.includes(id);
-    try {
-      const response = await fetch("/api/user/following", {
-        method: removing ? "DELETE" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: String(id) }),
-      });
-      if (response.status === 401) {
-        router.push(
-          "/login?next=" +
-            encodeURIComponent(
-              pathname + (query.size ? "?" + query.toString() : ""),
-            ),
-        );
-        return;
-      }
-      if (response.status === 409) {
-        router.push(
-          "/dashboard/account?next=" +
-            encodeURIComponent(
-              pathname + (query.size ? "?" + query.toString() : ""),
-            ),
-        );
-        return;
-      }
-      if (!response.ok) throw new Error();
-      setFollows(removing ? follows.filter((x) => x !== id) : [...follows, id]);
-      notify(
-        removing
-          ? "Trader removed from your follows"
-          : "Trader added to your follows",
+    const result = await toggleFollow(id);
+    if (
+      result.status === "unauthorized" ||
+      result.status === "account-required"
+    ) {
+      const destination = pathname + (query.size ? "?" + query.toString() : "");
+      router.push(
+        (result.status === "unauthorized" ? "/login" : "/dashboard/account") +
+          "?next=" +
+          encodeURIComponent(destination),
       );
-    } catch {
-      notify("Unable to save your follow preference", true);
+    } else if (result.status === "saved") {
+      notify(
+        result.following
+          ? "Trader added to your follows"
+          : "Trader removed from your follows",
+      );
+    } else if (result.status === "failed") {
+      notify(
+        "Couldn’t save that change. Your previous follow setting has been restored. Please try again.",
+        true,
+      );
     }
   };
   const copy = async (text: string) => {
@@ -459,23 +493,21 @@ export default function Dashboard({
         </div>
         <div className="two-col">
           <Panel
-            title="Where conviction diverges"
-            subtitle="Raw versus reputation-weighted long share"
+            title="Where traders disagree"
+            subtitle="Compare all traders with a view that gives higher-scoring traders more weight."
             action={
               <Link className="text-link" href="/dashboard/consensus">
-                Explore consensus <ArrowUpRight size={12} />
+                Explore consensus
               </Link>
             }
           >
             <ConsensusTable a={a} rows={a.consensus.slice(0, 5)} compact />
           </Panel>
           <Panel
-            title="The reputation leaders"
-            subtitle="Skill backed by scored calls"
+            title="Top-rated traders"
+            subtitle="Scores based on past trading calls."
             action={
-              <Link className="text-link" href="/dashboard/traders">
-                <ArrowUpRight size={14} />
-              </Link>
+              <Link className="text-link" href="/dashboard/traders"></Link>
             }
           >
             <Leaders a={a} />
@@ -507,12 +539,10 @@ export default function Dashboard({
             </div>
           </Panel>
           <Panel
-            title="The risk beneath the tickers"
-            subtitle="Theme concentration · Share of open position counts"
+            title="Shared risks across assets"
+            subtitle="How open positions are spread across market themes."
             action={
-              <Link href="/dashboard/exposure" className="text-link">
-                <ArrowUpRight size={14} />
-              </Link>
+              <Link href="/dashboard/exposure" className="text-link"></Link>
             }
           >
             {a.exposure.length ? (
@@ -542,8 +572,8 @@ export default function Dashboard({
           </Panel>
         </div>
         <Panel
-          title="On the intelligence desk"
-          subtitle="Evidence worth your attention. Analysis to investigate."
+          title="Latest market updates"
+          subtitle="Changes worth a closer look, with links to the source."
           action={
             <div className="workspace-actions">
               {user && (
@@ -556,7 +586,7 @@ export default function Dashboard({
                 </button>
               )}
               <Link className="text-link" href="/dashboard/reports">
-                All intelligence <ArrowRight size={12} />
+                All intelligence
               </Link>
             </div>
           }
@@ -585,7 +615,7 @@ export default function Dashboard({
             />
           ) : (
             <Empty
-              title="No qualifying findings"
+              title="No new market updates"
               text="Signals appear when live evidence meets the published thresholds. Nothing is manufactured to fill this feed."
             />
           )}
@@ -615,7 +645,7 @@ export default function Dashboard({
         <>
           <div className="panel spaced">
             <div className="profile-hero">
-              <span className="trader-avatar">{initials(t.name)}</span>
+              <EntityAvatar src={t.avatarUrl} name={t.name} />
               <div>
                 <h1>{t.name}</h1>
                 <div className="row">
@@ -639,14 +669,33 @@ export default function Dashboard({
               </div>
               <button
                 className={`button ${follows.includes(t.id) ? "" : "primary"}`}
-                onClick={() => follow(t.id)}
+                onClick={() => void follow(t.id)}
+                disabled={
+                  followsLoading || followsError || pendingFollows.has(t.id)
+                }
+                aria-pressed={follows.includes(t.id)}
+                aria-busy={followsLoading || pendingFollows.has(t.id)}
               >
-                {follows.includes(t.id) ? (
+                {followsLoading || pendingFollows.has(t.id) ? (
+                  <LoaderCircle
+                    size={13}
+                    className="busy-spinner"
+                    aria-hidden="true"
+                  />
+                ) : follows.includes(t.id) ? (
                   <Check size={13} />
                 ) : (
                   <Users size={13} />
                 )}{" "}
-                {follows.includes(t.id) ? "Following" : "Follow trader"}
+                {followsLoading
+                  ? "Loading…"
+                  : pendingFollows.has(t.id)
+                    ? follows.includes(t.id)
+                      ? "Following…"
+                      : "Unfollowing…"
+                    : follows.includes(t.id)
+                      ? "Following"
+                      : "Follow trader"}
               </button>
               <div
                 className="score-ring"
@@ -676,8 +725,8 @@ export default function Dashboard({
           </div>
           <div className="equal-col">
             <Panel
-              title="Every call leaves a mark"
-              subtitle="Score path recomputed with today’s age weights"
+              title="How this trader’s score changed"
+              subtitle="Scores are recalculated from past calls. Older calls count less."
             >
               <div className="chart-wrap">
                 <HistoryChart
@@ -714,7 +763,7 @@ export default function Dashboard({
             </Panel>
           </div>
           <Panel
-            title="The score, call by call"
+            title="The calls behind the score"
             subtitle="Crowd at entry, conviction, integrity weight, and the resulting score movement"
             action={
               <button
@@ -742,7 +791,7 @@ export default function Dashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {[...r.history].reverse().map((c) => {
+                    {pageRows("calls", [...r.history].reverse()).map((c) => {
                       const source = a.raw.messages.find(
                         (m) => m.id === c.messageId,
                       );
@@ -756,7 +805,7 @@ export default function Dashboard({
                                 c.direction === "long" ? "green" : "red"
                               }
                             >
-                              {c.direction}
+                              {positionLabel(c.direction)}
                             </span>
                           </td>
                           <td>{percent(c.crowd * 100)}</td>
@@ -793,14 +842,15 @@ export default function Dashboard({
               </div>
             ) : (
               <Empty
-                title="No calls can be scored yet"
+                title="Not enough completed calls to score yet"
                 text="Calls need a live source event, a reconstructable crowd, and a mature return. Assumed and auto-generated events are excluded."
               />
             )}
+            {pager("calls", r.history.length)}
           </Panel>
           <div className="equal-col section-gap">
             <Panel
-              title="Specialist reputation"
+              title="Scores by asset and theme"
               subtitle="Asset and theme scores use the same published method"
             >
               <div className="panel-body">
@@ -827,31 +877,41 @@ export default function Dashboard({
               title="Current positions"
               subtitle="Open positions · Not portfolio weights"
             >
-              {a.raw.openPositions
-                .filter((p) => p.traderId === t.id)
-                .slice(0, 15)
-                .map((p) => (
-                  <div className="leader-row" key={p.id}>
-                    <Link
-                      className="grow"
-                      href={`/dashboard/consensus/${p.assetId}`}
-                    >
-                      <AssetName asset={asset(p.assetId)} />
-                    </Link>
-                    <span
-                      className={`badge ${p.direction === "short" ? "warning" : ""}`}
-                    >
-                      {p.direction}
-                    </span>
-                    <span
-                      className={
-                        Number(p.currentReturnPercentage) >= 0 ? "green" : "red"
-                      }
-                    >
-                      {percent(p.currentReturnPercentage, 2)}
-                    </span>
-                  </div>
-                ))}
+              {pageRows(
+                "positions",
+                a.raw.openPositions.filter((p) => p.traderId === t.id),
+              ).map((p) => (
+                <div className="leader-row" key={p.id}>
+                  <Link
+                    className="grow"
+                    href={`/dashboard/consensus/${p.assetId}`}
+                  >
+                    <AssetName asset={asset(p.assetId)} />
+                  </Link>
+                  <span
+                    className={`badge ${p.direction === "short" ? "warning" : ""}`}
+                  >
+                    {positionLabel(p.direction)}
+                  </span>
+                  <span
+                    className={
+                      Number(p.currentReturnPercentage) >= 0 ? "green" : "red"
+                    }
+                  >
+                    {percent(p.currentReturnPercentage, 2)}
+                  </span>
+                </div>
+              ))}
+              {!a.raw.openPositions.some((p) => p.traderId === t.id) && (
+                <Empty
+                  title="No open positions"
+                  text="This trader has no open positions in the available dataset. New positions will appear after a source update."
+                />
+              )}
+              {pager(
+                "positions",
+                a.raw.openPositions.filter((p) => p.traderId === t.id).length,
+              )}
             </Panel>
           </div>
         </>
@@ -919,7 +979,7 @@ export default function Dashboard({
           >
             <option value="score">Highest score</option>
             <option value="calls">Most scored calls</option>
-            <option value="integrity">Highest integrity</option>
+            <option value="integrity">Best record quality</option>
           </select>
         </div>
         {rows.length ? (
@@ -932,27 +992,29 @@ export default function Dashboard({
                   <th>CROWDZERO SCORE</th>
                   <th>STATUS</th>
                   <th>CALLS</th>
-                  <th>LIVE INTEGRITY</th>
+                  <th>RECORD QUALITY</th>
                   <th>AUDIENCE</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => {
+                {pageRows("traders", rows).map((r, i) => {
                   const t = trader(r.traderId)!;
                   return (
                     <tr key={t.id}>
                       <td className="muted">
-                        {String(i + 1).padStart(2, "0")}
+                        {String(
+                          (currentPage("traders", rows.length) - 1) * 12 +
+                            i +
+                            1,
+                        ).padStart(2, "0")}
                       </td>
                       <td>
                         <Link
                           className="trader-cell"
                           href={`/dashboard/traders/${t.id}?window=${a.window}`}
                         >
-                          <span className="trader-avatar">
-                            {initials(t.name)}
-                          </span>
+                          <EntityAvatar src={t.avatarUrl} name={t.name} />
                           <span>
                             {t.name}
                             <span className="cell-label">
@@ -976,13 +1038,31 @@ export default function Dashboard({
                         <button
                           className="button small"
                           aria-label={`${follows.includes(t.id) ? "Unfollow" : "Follow"} ${t.name}`}
-                          onClick={() => follow(t.id)}
+                          onClick={() => void follow(t.id)}
+                          disabled={
+                            followsLoading ||
+                            followsError ||
+                            pendingFollows.has(t.id)
+                          }
+                          aria-pressed={follows.includes(t.id)}
+                          aria-busy={followsLoading || pendingFollows.has(t.id)}
                         >
-                          {follows.includes(t.id) ? (
-                            <Check size={12} />
-                          ) : (
-                            "Follow"
+                          {(followsLoading || pendingFollows.has(t.id)) && (
+                            <LoaderCircle
+                              size={12}
+                              className="busy-spinner"
+                              aria-hidden="true"
+                            />
                           )}
+                          {followsLoading
+                            ? "Loading…"
+                            : pendingFollows.has(t.id)
+                              ? follows.includes(t.id)
+                                ? "Following…"
+                                : "Unfollowing…"
+                              : follows.includes(t.id)
+                                ? "Following"
+                                : "Follow"}
                         </button>
                       </td>
                     </tr>
@@ -997,6 +1077,7 @@ export default function Dashboard({
             text="Try another search, or switch back to all traders."
           />
         )}
+        {pager("traders", rows.length)}
       </Panel>
     );
   }
@@ -1112,7 +1193,7 @@ export default function Dashboard({
           </div>
           <Panel
             title="Who is positioned"
-            subtitle="Scores are the visible weights behind the consensus"
+            subtitle="See which traders have positions and how much their scores affect the result."
           >
             <div className="table-scroll">
               <table>
@@ -1126,29 +1207,31 @@ export default function Dashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {a.raw.openPositions
-                    .filter((p) => p.assetId === c.assetId)
-                    .map((p) => (
-                      <tr key={p.id}>
-                        <td>
-                          <Link href={`/dashboard/traders/${p.traderId}`}>
-                            {trader(p.traderId)?.name ??
-                              `Trader #${p.traderId}`}
-                          </Link>
-                        </td>
-                        <td
-                          className={p.direction === "long" ? "green" : "red"}
-                        >
-                          {p.direction}
-                        </td>
-                        <td>{fmt(rep(p.traderId)?.score, 1)}</td>
-                        <td>{fmt(p.openPrice, 2)}</td>
-                        <td>{percent(p.currentReturnPercentage, 2)}</td>
-                      </tr>
-                    ))}
+                  {pageRows(
+                    "positions",
+                    a.raw.openPositions.filter((p) => p.assetId === c.assetId),
+                  ).map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <Link href={`/dashboard/traders/${p.traderId}`}>
+                          {trader(p.traderId)?.name ?? `Trader #${p.traderId}`}
+                        </Link>
+                      </td>
+                      <td className={p.direction === "long" ? "green" : "red"}>
+                        {positionLabel(p.direction)}
+                      </td>
+                      <td>{fmt(rep(p.traderId)?.score, 1)}</td>
+                      <td>{fmt(p.openPrice, 2)}</td>
+                      <td>{percent(p.currentReturnPercentage, 2)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
+            {pager(
+              "positions",
+              a.raw.openPositions.filter((p) => p.assetId === c.assetId).length,
+            )}
           </Panel>
         </>
       );
@@ -1163,7 +1246,7 @@ export default function Dashboard({
     });
     return (
       <Panel
-        title="Three readings. One clearer picture."
+        title="Compare trader positions"
         subtitle="Gap is measured in percentage points of long share"
       >
         <div className="filters">
@@ -1186,7 +1269,8 @@ export default function Dashboard({
             ))}
           </select>
         </div>
-        <ConsensusTable a={a} rows={rows} />
+        <ConsensusTable a={a} rows={pageRows("assets", rows)} />
+        {pager("assets", rows.length)}
       </Panel>
     );
   }
@@ -1219,9 +1303,26 @@ export default function Dashboard({
                 <button
                   className={`follow-chip ${follows.includes(t.id) ? "active" : ""}`}
                   key={t.id}
-                  onClick={() => follow(t.id)}
+                  onClick={() => void follow(t.id)}
+                  disabled={
+                    followsLoading || followsError || pendingFollows.has(t.id)
+                  }
+                  aria-pressed={follows.includes(t.id)}
+                  aria-busy={followsLoading || pendingFollows.has(t.id)}
                 >
-                  {follows.includes(t.id) && <Check size={10} />} {t.name}
+                  {followsLoading || pendingFollows.has(t.id) ? (
+                    <LoaderCircle
+                      size={12}
+                      className="busy-spinner"
+                      aria-hidden="true"
+                    />
+                  ) : follows.includes(t.id) ? (
+                    <Check size={12} aria-hidden="true" />
+                  ) : null}{" "}
+                  {t.name}
+                  {pendingFollows.has(t.id) && (
+                    <span className="follow-saving">Saving…</span>
+                  )}
                 </button>
               ))}
             </div>
@@ -1255,8 +1356,8 @@ export default function Dashboard({
         </div>
         <div className="two-col">
           <Panel
-            title="The exposure network"
-            subtitle="Nodes connect assets to their shared theme · Position counts"
+            title="How assets are connected"
+            subtitle="Assets connect to themes they share. Values count positions, not money invested."
           >
             <ExposureNetwork themes={exp} assets={assets} />
           </Panel>
@@ -1265,7 +1366,7 @@ export default function Dashboard({
             subtitle="Each open position counts once"
           >
             {exp.length ? (
-              exp.map((t) => (
+              pageRows("themes", exp).map((t) => (
                 <div className="theme-row" key={t.theme}>
                   <div className="theme-row-top">
                     <span>{t.theme}</span>
@@ -1294,6 +1395,7 @@ export default function Dashboard({
                 text="Position counts show concentration; they cannot tell you the amount of money at risk."
               />
             )}
+            {pager("themes", exp.length)}
           </Panel>
         </div>
         {top && top.share >= 25 && (
@@ -1304,8 +1406,8 @@ export default function Dashboard({
           </div>
         )}
         <Panel
-          title="What actually moves together"
-          subtitle="Measured return correlation · 90-day lookback · Dates aligned before comparison"
+          title="Which assets move together"
+          subtitle="Compare daily price changes over the last 90 days."
         >
           {a.correlations.length ? (
             <div className="table-scroll">
@@ -1319,7 +1421,7 @@ export default function Dashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {a.correlations.slice(0, 100).map((c) => (
+                  {pageRows("correlations", a.correlations).map((c) => (
                     <tr key={`${c.a}:${c.b}`}>
                       <td>{asset(c.a)?.symbol}</td>
                       <td>{asset(c.b)?.symbol}</td>
@@ -1334,15 +1436,18 @@ export default function Dashboard({
             </div>
           ) : (
             <Empty
-              title="Price history is not connected"
-              text="Configure PRICE_DATA_URL with daily closing prices to calculate real correlations. Theme labels alone do not establish measured correlation."
+              title="Not enough price history to compare yet"
+              text="We need at least 30 matching daily price changes for two assets before we can compare them. An administrator can check the latest price update or any connection issues."
               action={
-                <Link className="button" href="/dashboard/source-status">
-                  View connections <ArrowRight size={12} />
-                </Link>
+                user?.role === "ADMIN" ? (
+                  <Link className="button" href="/dashboard/source-status">
+                    Check data status
+                  </Link>
+                ) : undefined
               }
             />
           )}
+          {pager("correlations", a.correlations.length)}
         </Panel>
       </>
     );
@@ -1400,7 +1505,7 @@ export default function Dashboard({
           independent trials.
         </div>
         <Panel
-          title="The public scorecard"
+          title="Historical results"
           subtitle={`${a.window} fixed-window returns · Fees, funding and sizing excluded`}
           action={
             <button
@@ -1417,6 +1522,12 @@ export default function Dashboard({
             </button>
           }
         >
+          {!a.proof.length && (
+            <Empty
+              title="Historical evidence is still building"
+              text="Evaluated calls will appear when enough qualifying history and forward price data are available."
+            />
+          )}
           <div className="table-scroll">
             <table>
               <thead>
@@ -1429,7 +1540,7 @@ export default function Dashboard({
                 </tr>
               </thead>
               <tbody>
-                {a.proof.map((p) => (
+                {pageRows("history", a.proof).map((p) => (
                   <tr key={p.name}>
                     <td>{p.name}</td>
                     <td>{p.samples}</td>
@@ -1447,6 +1558,7 @@ export default function Dashboard({
               </tbody>
             </table>
           </div>
+          {pager("history", a.proof.length)}
         </Panel>
         <div className="equal-col section-gap">
           <Panel
@@ -1467,8 +1579,8 @@ export default function Dashboard({
             </div>
           </Panel>
           <Panel
-            title="How we earn the word proof"
-            subtitle="Audit rules, visible by design"
+            title="How we check past results"
+            subtitle="The checks and limits behind these results."
           >
             <div className="panel-body">
               {[
@@ -1484,14 +1596,14 @@ export default function Dashboard({
                 </div>
               ))}
               <Link className="text-link" href="/dashboard/methodology">
-                Read the full method <ArrowRight size={12} />
+                Read the full method
               </Link>
             </div>
           </Panel>
         </div>
         <Panel
-          title="Every alert. Every outcome."
-          subtitle="Append-only signal identity; outcomes fill in when a valid forward mark arrives"
+          title="Past alerts and their results"
+          subtitle="Alerts stay on the record. Results appear when later price data is available."
         >
           {a.alerts.length ? (
             <div className="table-scroll">
@@ -1506,43 +1618,44 @@ export default function Dashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {a.alerts
-                    .filter((x) => x.window === a.window)
-                    .map((f) => (
-                      <tr key={f.id}>
-                        <td>{date(f.loggedAt)}</td>
-                        <td>
-                          <Link
-                            href={`/dashboard/reports/${encodeURIComponent(f.id)}`}
-                          >
-                            {f.title}
-                          </Link>
-                        </td>
-                        <td>{f.window}</td>
-                        <td
-                          className={
-                            Number(f.outcome) > 0
-                              ? "green"
-                              : f.outcome !== null
-                                ? "red"
-                                : "muted"
-                          }
+                  {pageRows(
+                    "alerts",
+                    a.alerts.filter((x) => x.window === a.window),
+                  ).map((f) => (
+                    <tr key={f.id}>
+                      <td>{date(f.loggedAt)}</td>
+                      <td>
+                        <Link
+                          href={`/dashboard/reports/${encodeURIComponent(f.id)}`}
                         >
-                          {percent(f.outcome, 2)}
-                        </td>
-                        <td>
-                          <span className="badge neutral">
-                            {f.outcome !== null
-                              ? "EVALUATED"
-                              : !f.direction
-                                ? "NON-DIRECTIONAL"
-                                : !f.entryPrice
-                                  ? "NO ENTRY MARK"
-                                  : "AWAITING FORWARD MARK"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                          {f.title}
+                        </Link>
+                      </td>
+                      <td>{f.window}</td>
+                      <td
+                        className={
+                          Number(f.outcome) > 0
+                            ? "green"
+                            : f.outcome !== null
+                              ? "red"
+                              : "muted"
+                        }
+                      >
+                        {percent(f.outcome, 2)}
+                      </td>
+                      <td>
+                        <span className="badge neutral">
+                          {f.outcome !== null
+                            ? "EVALUATED"
+                            : !f.direction
+                              ? "NON-DIRECTIONAL"
+                              : !f.entryPrice
+                                ? "NO ENTRY MARK"
+                                : "AWAITING FORWARD MARK"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1551,6 +1664,10 @@ export default function Dashboard({
               title="The live record starts with the first alert"
               text="Past performance is never invented. Each new signal is timestamped and evaluated after its horizon."
             />
+          )}
+          {pager(
+            "alerts",
+            a.alerts.filter((x) => x.window === a.window).length,
           )}
         </Panel>
       </>
@@ -1577,9 +1694,9 @@ export default function Dashboard({
         record = a.proof.find((p) => p.name === `Alert · ${f.kind}`);
       return (
         <article className="report-detail">
-          <span className="badge">{f.kind.toUpperCase()}</span>
+          <span className="badge">{findingLabel(f.kind)}</span>
           <h1 className="section-title">{f.title}</h1>
-          <p>{f.summary}</p>
+          <p>{readableSummary(f.summary)}</p>
           <p className="help">
             {archived
               ? "Scores and consensus preserved at the time this alert was logged."
@@ -1588,36 +1705,46 @@ export default function Dashboard({
           <div className="row spaced">
             <button
               className="button small"
+              disabled={savedState !== "unsaved" || saving}
               onClick={async () => {
-                const response = await fetch("/api/user/saved", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ id: f.id }),
-                });
-                if (response.status === 401)
-                  router.push(
-                    "/login?next=" +
-                      encodeURIComponent(
-                        pathname + (query.size ? "?" + query.toString() : ""),
-                      ),
-                  );
-                else if (response.status === 409)
-                  router.push(
-                    "/dashboard/account?next=" +
-                      encodeURIComponent(
-                        pathname + (query.size ? "?" + query.toString() : ""),
-                      ),
-                  );
-                else
-                  notify(
-                    response.ok
-                      ? "Report saved to your account"
-                      : "Unable to save report",
-                    !response.ok,
-                  );
+                setSaving(true);
+                try {
+                  const response = await fetch("/api/user/saved", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: f.id }),
+                  });
+                  if (response.status === 401) {
+                    router.push(
+                      "/login?next=" +
+                        encodeURIComponent(pathname + "?" + query.toString()),
+                    );
+                    return;
+                  }
+                  if (!response.ok) throw Error();
+                  setSavedState("saved");
+                  notify("Report saved to your account");
+                } catch {
+                  notify("Unable to save report. Please retry.", true);
+                } finally {
+                  setSaving(false);
+                }
               }}
             >
-              Save report
+              {savedState === "saved" ? (
+                <BookmarkCheck size={15} />
+              ) : (
+                <Bookmark size={15} />
+              )}
+              {saving
+                ? "Saving…"
+                : savedState === "saved"
+                  ? "Saved to your reports"
+                  : savedState === "loading"
+                    ? "Checking saved reports…"
+                    : savedState === "error"
+                      ? "Saved status unavailable"
+                      : "Save report"}
             </button>
             <button
               className="button small"
@@ -1646,7 +1773,7 @@ export default function Dashboard({
           )}
           {c?.crux && (
             <Panel
-              title="The crux"
+              title="The opposing view"
               subtitle="Opposing thesis argument supplied by Centaur"
             >
               <div className="panel-body">
@@ -1655,7 +1782,7 @@ export default function Dashboard({
             </Panel>
           )}
           <Panel
-            title="Who is behind the finding"
+            title="Traders behind this update"
             subtitle="Open a profile to inspect the score and source evidence"
             className="section-gap"
           >
@@ -1670,14 +1797,15 @@ export default function Dashboard({
                     href={`/dashboard/traders/${id}`}
                     key={id}
                   >
-                    <span className="trader-avatar">
-                      {initials(t?.name ?? "?")}
-                    </span>
+                    <EntityAvatar
+                      src={trader(id)?.avatarUrl}
+                      name={t?.name || "Unknown trader"}
+                    />
                     <span className="grow">
                       {t?.name ?? `Trader #${id}`}
                       <span className="cell-label">
                         {r?.calls ?? 0} scored calls · {percent(r?.integrity)}{" "}
-                        live integrity
+                        record quality
                       </span>
                     </span>
                     <span className="lime">{fmt(r?.score, 1)}</span>
@@ -1705,7 +1833,7 @@ export default function Dashboard({
                     Overlapping signals are not independent.
                   </p>
                   <Link href="/dashboard/proof" className="text-link">
-                    Inspect the complete track record <ArrowRight size={12} />
+                    Inspect the complete track record
                   </Link>
                 </>
               ) : (
@@ -1764,7 +1892,9 @@ export default function Dashboard({
     }
     const rows = a.findings.filter(
       (f) =>
-        `${f.title} ${f.summary}`.toLowerCase().includes(searchLower) &&
+        `${f.title} ${readableSummary(f.summary)}`
+          .toLowerCase()
+          .includes(searchLower) &&
         (filter === "all" || f.kind === filter),
     );
     return (
@@ -1798,7 +1928,7 @@ export default function Dashboard({
         </div>
         {rows.length ? (
           <div className="report-grid">
-            {rows.map((f) => (
+            {pageRows("reports", rows).map((f) => (
               <motion.div
                 key={f.id}
                 initial={{ opacity: 0, y: reduced ? 0 : 12 }}
@@ -1808,29 +1938,28 @@ export default function Dashboard({
                   className="panel report-card"
                   href={`/dashboard/reports/${encodeURIComponent(f.id)}`}
                 >
-                  <span className="badge">{f.kind.toUpperCase()}</span>
+                  <span className="badge">{findingLabel(f.kind)}</span>
                   <h2>{f.title}</h2>
-                  <p>{f.summary}</p>
+                  <p>{readableSummary(f.summary)}</p>
                   <div className="meta">
                     <span>
                       {date(f.at)} · {f.traderIds.length} traders
                     </span>
-                    <span>
-                      Inspect evidence <ArrowUpRight size={11} />
-                    </span>
+                    <span>View details</span>
                   </div>
                 </Link>
               </motion.div>
             ))}
           </div>
         ) : (
-          <Panel title="The intelligence desk">
+          <Panel title="Market updates">
             <Empty
               title="No matching findings"
               text="The engine publishes findings only when the live evidence meets its thresholds. Try another filter or check back after the next sync."
             />
           </Panel>
         )}
+        {pager("reports", rows.length)}
       </>
     );
   }
@@ -1999,7 +2128,7 @@ export default function Dashboard({
                 {dataState.measured ? a.raw.syncedAt : "Unavailable"}
               </p>
               <Link className="text-link" href="/admin">
-                Administration <ArrowUpRight size={12} />
+                Administration
               </Link>
             </div>
           </Panel>
@@ -2070,13 +2199,40 @@ export default function Dashboard({
     );
   return (
     <>
+      {detail && (
+        <Link
+          className="back-link"
+          href={
+            previousPath ||
+            (query.get("from") === "saved"
+              ? "/dashboard/saved"
+              : query.get("from") === "following"
+                ? "/dashboard/following"
+                : "/dashboard/" + page) +
+              "?window=" +
+              a.window
+          }
+        >
+          <ArrowLeft size={16} />
+          Back to{" "}
+          {previousPath?.split("?")[0] === "/dashboard/saved" ||
+          query.get("from") === "saved"
+            ? "saved reports"
+            : previousPath?.split("?")[0] === "/dashboard/following" ||
+                query.get("from") === "following"
+              ? "following"
+              : previousPath?.split("?")[0] === "/dashboard"
+                ? "overview"
+                : names[
+                    previousPath?.split("/")[2]?.split("?")[0] || page
+                  ]?.toLowerCase() || "previous page"}
+        </Link>
+      )}
       <div className="page-head">
         <div>
           <span className="eyebrow">
             <span className="dot" />
-            {detail
-              ? "FOLLOW THE EVIDENCE"
-              : "SOCIAL TRADING, UNDER THE MICROSCOPE"}
+            {detail ? "TAKE A CLOSER LOOK" : "YOUR MARKET OVERVIEW"}
           </span>
           <h1>{names[page]}</h1>
           <p className="subtitle">{descriptions[page]}</p>
@@ -2095,19 +2251,23 @@ export default function Dashboard({
               ))}
             </div>
           )}
-          <button
-            className="button"
-            onClick={() => {
+          <RefreshButton
+            label="Refresh workspace"
+            onRefresh={() => {
               router.refresh();
-              notify("Workspace refreshed");
             }}
-            aria-label="Refresh workspace"
-          >
-            <RefreshCw size={12} />
-            Refresh
-          </button>
+          />
         </div>
       </div>
+      <WorkspaceContext page={page} compact={hasData || !!detail} />
+      {followsError && (
+        <div className="status-strip error" role="alert">
+          <span>We couldn’t load your followed traders.</span>
+          <button className="button small" onClick={retryFollows}>
+            Try again
+          </button>
+        </div>
+      )}
       <WorkspaceDataNotice state={dataState} syncedAt={a.raw.syncedAt} />
       {hasData &&
         a.raw.coverage.some(
@@ -2121,7 +2281,9 @@ export default function Dashboard({
               Source history or current positioning is incomplete. Scores and
               consensus describe the retrieved sample.
             </span>
-            <Link href="/dashboard/source-status">Inspect coverage</Link>
+            {user?.role === "ADMIN" && (
+              <Link href="/dashboard/source-status">Inspect coverage</Link>
+            )}
           </div>
         )}
       {dataState.measured &&
@@ -2138,7 +2300,7 @@ export default function Dashboard({
                     key={t.id}
                     href={`/dashboard/traders/${t.id}`}
                   >
-                    {t.name} <ArrowUpRight size={11} />
+                    {t.name}
                   </Link>
                 ))}
               {assets
@@ -2152,7 +2314,7 @@ export default function Dashboard({
                     key={x.id}
                     href={`/dashboard/consensus/${x.id}`}
                   >
-                    {x.symbol} <ArrowUpRight size={11} />
+                    {x.symbol}
                   </Link>
                 ))}
             </div>
@@ -2160,6 +2322,7 @@ export default function Dashboard({
         )}
       <motion.div
         key={page + detail + a.window}
+        className={`analytical-view view-${page} ${detail ? "view-detail" : ""}`}
         initial={{ opacity: 0, y: reduced ? 0 : 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}

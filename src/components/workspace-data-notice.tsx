@@ -1,3 +1,5 @@
+"use client";
+import { useWorkspace } from "./workspace-shell";
 import Link from "next/link";
 import { Activity, Radio } from "lucide-react";
 import type { WorkspaceDataState } from "@/lib/workspace-state";
@@ -8,6 +10,7 @@ export function WorkspaceDataNotice({
   state: WorkspaceDataState;
   syncedAt?: string | null;
 }) {
+  const { user } = useWorkspace();
   return (
     <div
       className={`status-strip ${state.kind === "unavailable" ? "error" : ["ready", "zero"].includes(state.kind) ? "" : "warn"}`}
@@ -23,7 +26,7 @@ export function WorkspaceDataNotice({
         {state.measured && syncedAt && (
           <>
             {" "}
-            Last completed ingestion:{" "}
+            Last updated:{" "}
             {new Date(syncedAt).toLocaleString("en-GB", {
               timeZone: "UTC",
             })}{" "}
@@ -31,7 +34,9 @@ export function WorkspaceDataNotice({
           </>
         )}
       </span>
-      <Link href="/dashboard/source-status">Source diagnostics</Link>
+      {user?.role === "ADMIN" && (
+        <Link href="/dashboard/source-status">Data status</Link>
+      )}
     </div>
   );
 }

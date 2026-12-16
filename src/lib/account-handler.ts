@@ -1,3 +1,4 @@
+import { sessionDevice, sessionLocation } from "./session-details";
 import { centaurPermission } from "./centaur-permission";
 import { boundedJson } from "@/lib/request-body";
 import { sameOrigin, userAccess } from "@/lib/user-access";
@@ -102,6 +103,12 @@ export function createAccountHandler(access: typeof userAccess = userAccess) {
             createdAt: s.createdAt,
             expiresAt: s.expiresAt,
             current: s.id === session.session.id,
+            device: sessionDevice(s.userAgent),
+            location: sessionLocation(
+              (s as unknown as Record<string, unknown>).location,
+            ),
+            ipAddress: s.ipAddress || null,
+            updatedAt: s.updatedAt,
           })),
           { headers: { "Cache-Control": "private, no-store" } },
         );
@@ -113,9 +120,49 @@ export function createAccountHandler(access: typeof userAccess = userAccess) {
         await service.api.revokeOtherSessions({ headers: request.headers });
         return Response.json({ ok: true });
       }
+      if (action === "revoke-session") {
+        const body = await boundedJson(request);
+        if (typeof body.id !== "string" || !body.id)
+          return Response.json(
+            { error: "Choose a session to sign out." },
+            { status: 400 },
+          );
+        const ownedSessions = await service.api.listSessions({
+          headers: request.headers,
+        });
+        const target = ownedSessions.find((entry) => entry.id === body.id);
+        if (!target)
+          return Response.json(
+            { error: "Session not found." },
+            { status: 404 },
+          );
+        // Resolve the token on the server; clients only receive session IDs.
+        return service.api.revokeSession({
+          headers: request.headers,
+          body: { token: target.token },
+          asResponse: true,
+        });
+      }
+      if (action === "revoke-all-sessions")
+        return service.api.revokeSessions({
+          headers: request.headers,
+          asResponse: true,
+        });
       if (action === "telegram-link") {
-        if (!process.env.TELEGRAM_BOT_USERNAME) throw Error("UNAVAILABLE");
-        const token = randomBytes(32).toString("hex"),
+        const username = process.env.TELEGRAM_BOT_USERNAME?.trim().replace(
+          /^@/,
+          "",
+        );
+        if (!username || !/^[a-zA-Z0-9_]{5,32}$/.test(username))
+          return Response.json(
+            {
+              error:
+                "Telegram connection is unavailable. Please try again later.",
+            },
+            { status: 503, headers: { "Cache-Control": "private, no-store" } },
+          );
+        // The link_ prefix and token must fit Telegram’s 64-character limit.
+        const token = randomBytes(24).toString("hex"),
           tokenHash = createHash("sha256").update(token).digest("hex");
         await db
           .collection("telegramLinkTokens")
@@ -136,7 +183,7 @@ export function createAccountHandler(access: typeof userAccess = userAccess) {
         });
         return Response.json(
           {
-            url: `https://t.me/${process.env.TELEGRAM_BOT_USERNAME}?start=link_${token}`,
+            url: `https://t.me/${username}?start=link_${token}`,
             expiresIn: 600,
           },
           { headers: { "Cache-Control": "private, no-store" } },

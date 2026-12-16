@@ -1,3 +1,5 @@
+import { WorkspaceContext } from "./workspace-context";
+import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import {
   workspaceTitles,
@@ -18,13 +20,17 @@ export function WorkspaceAccessPrompt({
     <>
       <div className="page-head">
         <div>
-          <span className="eyebrow">PERSONAL WORKSPACE</span>
+          <span className="eyebrow">YOUR WORKSPACE</span>
           <h1>{workspaceTitles[page]}</h1>
           <p className="subtitle">{personalDescriptions[page]}</p>
         </div>
       </div>
-      <section className="panel">
+      <WorkspaceContext page={page} />
+      <section className="panel access-panel">
         <div className="empty">
+          <span className="empty-icon">
+            <LockKeyhole size={24} />
+          </span>
           <h2>
             {reason === "guest"
               ? "Sign in to your personal workspace"

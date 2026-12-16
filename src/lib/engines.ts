@@ -355,8 +355,8 @@ export function intelligence(
       out.push({
         id: `divergence:${c.assetId}:${new Date(asOf).toISOString().slice(0, 10)}`,
         kind: "divergence",
-        title: `${symbol}: the crowd and reputation split`,
-        summary: `${c.raw.toFixed(0)}% raw long share versus ${c.weighted.toFixed(0)}% reputation-weighted. ${c.verifiedShort + c.verifiedLong} Verified traders positioned.`,
+        title: `${symbol}: traders disagree about the price direction`,
+        summary: `${c.raw.toFixed(0)}% of trader positioning favors a price rise. That becomes ${c.weighted.toFixed(0)}% when higher-scoring traders have more influence. ${c.verifiedShort + c.verifiedLong} traders meet the Verified score and history requirements.`,
         assetId: c.assetId,
         traderIds: [
           ...new Set(
@@ -377,8 +377,8 @@ export function intelligence(
       out.push({
         id: `break:${c.assetId}:${new Date(asOf).toISOString().slice(0, 13)}`,
         kind: "consensus-break",
-        title: `${symbol}: reputation-weighted consensus shifted`,
-        summary: `Long share moved from ${prior.weighted.toFixed(0)}% to ${c.weighted.toFixed(0)}% since ${prior ? "the earlier snapshot" : "tracking began"}.`,
+        title: `${symbol}: trader views have changed`,
+        summary: `Support for a price rise in the score-weighted view changed from ${prior.weighted.toFixed(0)}% to ${c.weighted.toFixed(0)}% since the earlier update.`,
         assetId: c.assetId,
         traderIds: [],
         severity: Math.abs(c.weighted - prior.weighted),
@@ -391,8 +391,8 @@ export function intelligence(
       out.push({
         id: `crowding:${t.theme}:${new Date(asOf).toISOString().slice(0, 10)}`,
         kind: "crowding",
-        title: `${t.theme}: one shared exposure`,
-        summary: `${t.share.toFixed(0)}% of tracked open positions span ${t.assets.length} assets, held by ${t.traders} traders. These are position counts, not capital weights.`,
+        title: `${t.theme}: several positions share this risk`,
+        summary: `${t.share.toFixed(0)}% of tracked open positions span ${t.assets.length} assets, held by ${t.traders} traders. These numbers count positions, not money invested.`,
         theme: t.theme,
         traderIds: [],
         severity: t.share / 2,
@@ -416,7 +416,7 @@ export function intelligence(
         id: `event:${e.id}`,
         kind: reverse ? "reversal" : "increase",
         title: `${traders.get(e.traderId)} ${reverse ? "reversed" : "added to"} ${names.get(e.assetId)}`,
-        summary: `Score ${r.score.toFixed(1)} · ${e.direction} · source event #${e.id}.`,
+        summary: `This trader has a score of ${Number(r.score.toFixed(1))} out of 100. This position benefits if the price ${e.direction === "short" ? "falls" : "rises"}.`,
         assetId: e.assetId,
         traderIds: [e.traderId],
         severity: r.score / 2,
@@ -436,7 +436,7 @@ export function intelligence(
       out.push({
         id: `thesis:${t.id}:${t.status}`,
         kind: "thesis",
-        title: `${names.get(t.assetId)}: thesis ${t.status.replaceAll("_", " ")}`,
+        title: `${names.get(t.assetId)}: trading view ${t.status.replaceAll("_", " ")}`,
         summary: t.title,
         assetId: t.assetId,
         thesisId: t.id,

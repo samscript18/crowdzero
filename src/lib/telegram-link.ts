@@ -5,7 +5,7 @@ export async function redeemTelegramLink(
   chatId: string,
   loadDatabase: typeof database = database,
 ) {
-  if (!/^[a-f0-9]{64}$/.test(token)) return false;
+  if (!/^(?:[a-f0-9]{48}|[a-f0-9]{64})$/.test(token)) return false;
   const db = await loadDatabase();
   if (!db) return false;
   const tokenHash = createHash("sha256").update(token).digest("hex");

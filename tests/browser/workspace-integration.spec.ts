@@ -24,110 +24,54 @@ const analytical = [
   "source-status",
 ];
 
-test("guest routes retain the original shared shell and intended destination", async ({
+test("every dashboard route redirects guests to login with its destination", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  for (const route of [...analytical, ...personal]) {
-    await page.goto("/dashboard" + (route ? "/" + route : ""));
-    await expect(page.locator("aside.sidebar")).toHaveCount(1);
-    await expect(page.locator("header.topbar")).toHaveCount(1);
-    await expect(
-      page.getByRole("navigation", { name: "Personal Workspace" }),
-    ).toHaveCount(1);
-    await expect(
-      page.locator("header").getByRole("link", { name: "Login", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page
-        .locator("header")
-        .getByRole("link", { name: "Sign Up", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Your intelligence workspace", { exact: true }),
-    ).toHaveCount(0);
-    if (personal.includes(route)) {
-      await expect(
-        page.getByRole("heading", {
-          name: "Sign in to your personal workspace",
-        }),
-      ).toBeVisible();
-      await expect(
-        page
-          .locator("header")
-          .getByRole("link", { name: "Login", exact: true }),
-      ).toHaveAttribute(
-        "href",
-        "/login?next=" + encodeURIComponent("/dashboard/" + route),
-      );
-    }
-  }
-  await page.goto("/dashboard/watchlist?view=mine");
-  await page
-    .locator("header")
-    .getByRole("link", { name: "Sign Up", exact: true })
-    .click();
-  await expect(
-    page.getByRole("link", { name: "Sign in", exact: true }),
-  ).toHaveAttribute(
-    "href",
-    "/login?next=%2Fdashboard%2Fwatchlist%3Fview%3Dmine",
-  );
-  for (const width of [1440, 390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto("/dashboard");
-    await expect(
-      page.locator("header").getByRole("link", { name: "Login", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page
-        .locator("header")
-        .getByRole("link", { name: "Sign Up", exact: true }),
-    ).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
-    await page.screenshot({
-      path: `/private/tmp/crowdzero-workspace-${width}.png`,
-      fullPage: true,
-    });
-    if (width < 850) {
-      await page.getByRole("button", { name: "Open navigation" }).click();
-      await page
-        .getByRole("navigation", { name: "Personal Workspace" })
-        .getByRole("link", { name: "Alert Preferences" })
-        .click();
-      await expect(page.locator("h1")).toHaveText("Alert Preferences");
-      await expect(page.locator("aside")).not.toHaveClass(/open/);
-    }
-  }
-  for (const path of ["/", "/login", "/privacy-policy", "/admin"]) {
-    await page.goto(path);
+  for (const route of [
+    ...analytical,
+    ...personal,
+    "traders/123",
+    "reports/private-report",
+  ]) {
+    const destination =
+      "/dashboard" + (route ? "/" + route : "") + "?window=1D&tag=one&tag=two";
+    await page.goto(destination);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/login" &&
+        url.searchParams.get("next") === destination,
+    );
     await expect(page.locator("aside.sidebar")).toHaveCount(0);
+    await expect(page.locator("header.topbar")).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Welcome back." }),
+    ).toBeVisible();
   }
-  expect(errors).toEqual([]);
 });
 
-test("restricted analytics show unavailable measurements instead of zero", async ({
+test("a forged session cookie cannot unlock dashboard HTML or report metadata", async ({
   page,
 }) => {
-  test.skip(
-    process.env.WORKSPACE_ISOLATED_DB !== "true",
-    "Requires isolated server without distribution grants",
-  );
-  await page.goto("/dashboard");
-  await expect(
-    page
-      .locator(".status-strip:visible")
-      .getByText("Analytical access is restricted.", { exact: true }),
-  ).toBeVisible();
-  await expect(page.locator(".stat-value")).toHaveText(["—", "—", "—", "—"]);
+  await page.goto("/login");
+  await page.context().addCookies([
+    {
+      name: "better-auth.session_token",
+      value: "forged.invalid",
+      url: page.url(),
+    },
+  ]);
+  for (const route of ["/dashboard", "/dashboard/reports/private-report"]) {
+    const html = await (await page.request.get(route)).text();
+    await page.goto(route);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/login" && url.searchParams.get("next") === route,
+    );
+    await expect(page.locator("aside.sidebar")).toHaveCount(0);
+    // Next may stream a redirect; inspect the original HTML as well as the final browser URL.
+    expect(html).not.toContain('class="stat-value"');
+    expect(html).not.toContain('property="og:image"');
+  }
 });
 
 test("authenticated personal routes, account identity, unread count and logout share the shell", async ({
@@ -219,9 +163,13 @@ test("authenticated personal routes, account identity, unread count and logout s
       page.getByRole("link", { name: "Account settings", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await expect(
-      page.locator("header").getByRole("link", { name: "Login", exact: true }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/login" &&
+        url.searchParams.get("next") === "/dashboard",
+    );
     expect((await page.request.get("/api/user/profile")).status()).toBe(401);
   } finally {
     for (const name of [

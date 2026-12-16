@@ -47,7 +47,9 @@ test("landing navigation and mobile layout remain usable", async ({ page }) => {
     page.getByRole("heading", { name: /Don’t just follow/ }),
   ).toBeVisible();
   await expect(
-    page.getByText("Product illustration · no simulated market findings"),
+    page.getByText(
+      "How the platform works. These are illustrations, not live results.",
+    ),
   ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
@@ -55,9 +57,10 @@ test("landing navigation and mobile layout remain usable", async ({ page }) => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  await page.getByLabel("Open navigation", { exact: true }).click();
   await page
+    .getByRole("navigation", { name: "Mobile navigation" })
     .getByRole("link", { name: "Features", exact: true })
-    .first()
     .click();
   await expect(page).toHaveURL(/\/features$/);
 });
@@ -88,4 +91,42 @@ test("legacy report URLs retain context and query parameters", async ({
   expect(response.headers().location).toBe(
     "/dashboard/reports/test-report?window=1D&assetId=123",
   );
+});
+
+test("home exposes Telegram and FAQ sections on desktop and mobile", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("link", { name: "FAQ", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/#faq$/);
+  const faq = page.getByRole("region", { name: "Your questions, answered." });
+  await faq
+    .locator("summary")
+    .filter({ hasText: "Is the Telegram channel different from the bot?" })
+    .click();
+  await expect(
+    faq.getByText(/The channel shares platform market alerts/),
+  ).toBeVisible();
+  const telegram = page.locator("#telegram");
+  await expect(
+    telegram.getByRole("link", { name: "Join the Telegram channel" }),
+  ).toHaveAttribute("href", "https://t.me/crowdzeroalerts");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Open navigation", { exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Mobile navigation", exact: true })
+    .getByRole("link", { name: "Telegram", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/#telegram$/);
+  await expect(
+    telegram.getByRole("heading", { name: /The market moves/ }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });

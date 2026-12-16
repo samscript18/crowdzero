@@ -1,6 +1,40 @@
 "use client";
 import { useEffect, useState } from "react";
+import { XPublishingConnection } from "./x-publishing-connection";
+import { RefreshButton } from "./refresh-button";
 import Link from "next/link";
+function AdminFields({ value }: { value: Record<string, unknown> }) {
+  return (
+    <dl className="admin-fields">
+      {Object.entries(value).map(([key, item]) => (
+        <div key={key}>
+          <dt>{key.replaceAll(/([A-Z])/g, " $1").replaceAll("_", " ")}</dt>
+          <dd>
+            {item === null || item === undefined ? (
+              <span className="muted">Unavailable</span>
+            ) : typeof item === "boolean" ? (
+              <span className={`badge ${item ? "" : "neutral"}`}>
+                {item ? "Yes" : "No"}
+              </span>
+            ) : typeof item === "object" ? (
+              <details>
+                <summary>
+                  Inspect{" "}
+                  {Array.isArray(item) ? `${item.length} records` : "details"}
+                </summary>
+                <pre className="admin-json">
+                  {JSON.stringify(item, null, 2)}
+                </pre>
+              </details>
+            ) : (
+              String(item)
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 export function AdminWorkspace({ section }: { section: string }) {
   const [result, setResult] = useState<Record<string, unknown>>({}),
     [message, setMessage] = useState("Loading…"),
@@ -34,8 +68,22 @@ export function AdminWorkspace({ section }: { section: string }) {
     await load();
   }
   return (
-    <main className="public-article">
-      <nav className="public-actions">
+    <div className={`admin-console admin-${section}`}>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">ADMINISTRATION</span>
+          <h1>
+            {section === "overview"
+              ? "Operations overview"
+              : section.replaceAll("-", " ")}
+          </h1>
+          <p className="subtitle">
+            Manage accounts, check data connections and review outgoing updates.
+          </p>
+        </div>
+        <RefreshButton onRefresh={() => load()} />
+      </header>
+      <nav className="admin-navigation" aria-label="Administration">
         {[
           "overview",
           "users",
@@ -46,16 +94,57 @@ export function AdminWorkspace({ section }: { section: string }) {
           "alerts",
           "publications",
         ].map((s) => (
-          <Link key={s} href={"/admin/" + (s === "overview" ? "" : s)}>
-            {s}
+          <Link
+            className={section === s ? "active" : ""}
+            aria-current={section === s ? "page" : undefined}
+            key={s}
+            href={"/admin/" + (s === "overview" ? "" : s)}
+          >
+            {
+              (
+                {
+                  overview: "Overview",
+                  users: "Users",
+                  integrations: "Connections",
+                  health: "System health",
+                  "audit-logs": "Activity log",
+                  sync: "Data updates",
+                  alerts: "Alerts",
+                  publications: "Publishing",
+                } as Record<string, string>
+              )[s]
+            }
           </Link>
         ))}
         <Link href="/dashboard">Workspace</Link>
       </nav>
-      <h1>Administration / {section}</h1>
-      <p role="status">{message}</p>
+
+      {message && (
+        <p className="status-strip" role="status">
+          {message}
+        </p>
+      )}
+      {section === "publications" && <XPublishingConnection />}
+      {section === "publications" && (
+        <section
+          className="admin-record"
+          aria-labelledby="automatic-publishing-title"
+        >
+          <h2 id="automatic-publishing-title">Automatic platform publishing</h2>
+          <p>
+            CROWDZERO’s worker publishes eligible market alerts to the
+            platform’s configured X account and Telegram channel. No per-alert
+            approval is needed.
+          </p>
+          <p className="help">
+            This page tracks delivery. Suppressed alerts and posts already sent,
+            in flight or awaiting reconciliation are not resent.
+          </p>
+        </section>
+      )}
       {section === "sync" && (
         <button
+          className="button"
           onClick={async () => {
             if (!window.confirm("Start an authorized Centaur synchronization?"))
               return;
@@ -77,6 +166,7 @@ export function AdminWorkspace({ section }: { section: string }) {
       )}
       {section === "users" && (
         <form
+          className="workspace-form"
           onSubmit={(e) => {
             e.preventDefault();
             void load();
@@ -86,12 +176,12 @@ export function AdminWorkspace({ section }: { section: string }) {
             Search email
             <input value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
-          <button>Search</button>
+          <button className="button">Search</button>
         </form>
       )}
       {Array.isArray(result.rows) ? (
         result.rows.map((row: Record<string, unknown>, i) => (
-          <article key={String(row.id || i)}>
+          <article className="admin-record" key={String(row.id || i)}>
             {section === "users" ? (
               <>
                 <h2>{String(row.name || row.email)}</h2>
@@ -105,21 +195,18 @@ export function AdminWorkspace({ section }: { section: string }) {
                 </p>
               </>
             ) : (
-              <pre style={{ whiteSpace: "pre-wrap" }}>
-                {JSON.stringify(row, null, 2)}
-              </pre>
+              <AdminFields value={row} />
             )}
             {["alerts", "publications"].includes(section) && (
               <div className="public-actions">
-                {["approve", "retry"].map((operation) => (
+                {["retry"].map((operation) => (
                   <button
+                    className="button"
                     key={operation}
                     onClick={async () => {
                       if (
                         !window.confirm(
-                          operation === "retry"
-                            ? "Confirm the provider did not deliver the failed publication. Sent, in-flight and unknown states cannot be retried."
-                            : "Approve this alert for the configured public publishing worker?",
+                          "Confirm the provider did not deliver the failed publication. Sent, in-flight and unknown states cannot be retried.",
                         )
                       )
                         return;
@@ -141,15 +228,14 @@ export function AdminWorkspace({ section }: { section: string }) {
                       void load();
                     }}
                   >
-                    {operation === "retry"
-                      ? "Retry confirmed failed delivery"
-                      : "Approve publication"}
+                    Retry confirmed failed delivery
                   </button>
                 ))}
               </div>
             )}
             {section === "alerts" && (
               <button
+                className="button"
                 onClick={async () => {
                   const r = await fetch("/api/administration/alerts", {
                     method: "POST",
@@ -174,6 +260,7 @@ export function AdminWorkspace({ section }: { section: string }) {
               <div className="public-actions">
                 {["suspend", "restore", "revoke"].map((a) => (
                   <button
+                    className="button"
                     key={a}
                     onClick={() => void action(String(row.id), a)}
                   >
@@ -185,15 +272,18 @@ export function AdminWorkspace({ section }: { section: string }) {
           </article>
         ))
       ) : (
-        <pre style={{ whiteSpace: "pre-wrap" }}>
-          {JSON.stringify(result, null, 2)}
-        </pre>
+        <div className="admin-record">
+          <AdminFields value={result} />
+        </div>
       )}
       {typeof result.next === "string" && (
-        <button onClick={() => void load(String(result.next))}>
+        <button
+          className="button"
+          onClick={() => void load(String(result.next))}
+        >
           Next page
         </button>
       )}
-    </main>
+    </div>
   );
 }

@@ -1,35 +1,32 @@
 export const workspaceTitles: Record<string, string> = {
   overview: "Overview",
-  traders: "Trader intelligence",
-  consensus: "Consensus",
-  exposure: "Exposure map",
-  proof: "The proof engine",
-  reports: "Intelligence reports",
-  methodology: "Our methodology",
-  integrations: "Built for agents",
-  "source-status": "Source diagnostics",
+  traders: "Traders",
+  consensus: "Market views",
+  exposure: "Shared risks",
+  proof: "Past results",
+  reports: "Market reports",
+  methodology: "How scores work",
+  integrations: "Developer tools",
+  "source-status": "Data status",
   settings: "Account settings",
   account: "Account settings",
   following: "Following",
   watchlist: "Watchlists",
-  "my-exposure": "My Exposure",
+  "my-exposure": "My shared risks",
   saved: "Saved Reports",
   notifications: "Notifications",
   alerts: "Alert Preferences",
 };
 export const personalDescriptions: Record<string, string> = {
-  following:
-    "The traders you follow, with the evidence behind their reputation.",
-  watchlist: "Your private lists of assets, traders and themes.",
+  following: "The traders you follow, their scores and their latest positions.",
+  watchlist:
+    "Keep your favorite assets, traders and market themes in one place.",
   "my-exposure":
-    "Shared risk across your follows and watchlists, measured in counts of positions.",
-  saved:
-    "Reports you saved, with their original context and available evidence.",
-  notifications: "Relevant findings, observed changes and account updates.",
-  alerts:
-    "Choose the intelligence you receive, when it arrives and where it goes.",
-  account:
-    "Your profile, authentication, sessions, connected services and privacy controls.",
+    "See which market risks the traders you follow have in common.",
+  saved: "Your saved reports, ready to read again.",
+  notifications: "Market updates and account messages picked for you.",
+  alerts: "Choose your updates, delivery channels and schedule.",
+  account: "Manage your profile, sign-in security and privacy.",
 };
 export const personalPages = [
   "following",

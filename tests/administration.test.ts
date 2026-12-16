@@ -267,3 +267,129 @@ test("publication retries preserve sent and ambiguous deliveries and reset only 
     else process.env.CENTAUR_DATA_PERMISSION_REFERENCE = oldPermission;
   }
 });
+
+test("Telegram connection links fit the start parameter limit and store only a hash", async () => {
+  const original = process.env.TELEGRAM_BOT_USERNAME;
+  process.env.TELEGRAM_BOT_USERNAME = "  @fixture_bot  ";
+  const records: Record<string, unknown>[] = [];
+  try {
+    const access = (async () => ({
+      user: { id: "alice" },
+      service: { $context: Promise.resolve({}) },
+      db: {
+        collection: () => ({
+          createIndex: async () => "",
+          deleteMany: async () => ({}),
+          insertOne: async (row: Record<string, unknown>) => {
+            records.push(row);
+          },
+        }),
+      },
+    })) as unknown as typeof userAccess;
+    const response = await createAccountHandler(access)(
+      request("account/telegram-link", {}),
+      {
+        params: Promise.resolve({ action: "telegram-link" }),
+      },
+    );
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(new URL(result.url).pathname, "/fixture_bot");
+    const payload = new URL(result.url).searchParams.get("start")!;
+    assert.match(payload, /^link_[a-f0-9]{48}$/);
+    assert.ok(payload.length <= 64);
+    const { createHash } = await import("node:crypto");
+    assert.equal(
+      records[0].tokenHash,
+      createHash("sha256").update(payload.slice(5)).digest("hex"),
+    );
+    assert.equal(records[0].userId, "alice");
+    assert.equal(records[0].token, undefined);
+  } finally {
+    if (original === undefined) delete process.env.TELEGRAM_BOT_USERNAME;
+    else process.env.TELEGRAM_BOT_USERNAME = original;
+  }
+});
+
+test("session revocation resolves owned IDs on the server and forwards cookie clearing", async () => {
+  const revoked: string[] = [];
+  let allRevoked = false;
+  const access = (async () => ({
+    user: { id: "alice" },
+    service: {
+      $context: Promise.resolve({}),
+      api: {
+        listSessions: async () => [
+          { id: "owned", token: "private-session-token" },
+        ],
+        revokeSession: async (args: {
+          body: { token: string };
+          asResponse: boolean;
+        }) => {
+          assert.equal(args.asResponse, true);
+          revoked.push(args.body.token);
+          return Response.json(
+            { status: true },
+            {
+              headers: {
+                "set-cookie": "session=; Max-Age=0; Path=/; HttpOnly",
+              },
+            },
+          );
+        },
+        revokeSessions: async () => {
+          allRevoked = true;
+          return Response.json(
+            { status: true },
+            {
+              headers: {
+                "set-cookie": "session=; Max-Age=0; Path=/; HttpOnly",
+              },
+            },
+          );
+        },
+      },
+    },
+  })) as unknown as typeof userAccess;
+  const handler = createAccountHandler(access);
+  const args = { params: Promise.resolve({ action: "revoke-session" }) };
+  assert.equal(
+    (
+      await handler(
+        request("account/revoke-session", { id: "someone-else" }),
+        args,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await handler(request("account/revoke-session", {}), args)).status,
+    400,
+  );
+  assert.deepEqual(revoked, []);
+  const foreignOrigin = new Request(
+    "http://localhost:3000/api/account/revoke-session",
+    {
+      method: "POST",
+      headers: {
+        origin: "https://foreign.example",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ id: "owned" }),
+    },
+  );
+  assert.equal((await handler(foreignOrigin, args)).status, 403);
+  assert.deepEqual(revoked, []);
+  const response = await handler(
+    request("account/revoke-session", { id: "owned" }),
+    args,
+  );
+  assert.deepEqual(revoked, ["private-session-token"]);
+  assert.match(response.headers.get("set-cookie") || "", /Max-Age=0/);
+  assert.deepEqual(await response.json(), { status: true });
+  const all = await handler(request("account/revoke-all-sessions", {}), {
+    params: Promise.resolve({ action: "revoke-all-sessions" }),
+  });
+  assert.equal(allRevoked, true);
+  assert.match(all.headers.get("set-cookie") || "", /Max-Age=0/);
+});

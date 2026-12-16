@@ -1,6 +1,13 @@
 "use client";
 import { useState, useEffect, type FormEvent } from "react";
 import Link from "next/link";
+import {
+  Eye,
+  EyeOff,
+  LoaderCircle,
+  ArrowRight,
+  LockKeyhole,
+} from "lucide-react";
 import { safeAccountRedirect } from "@/lib/auth-policy";
 export function AuthForm({
   mode,
@@ -115,7 +122,7 @@ export function AuthForm({
     }
   }
   return (
-    <div>
+    <div className="auth-form-content">
       {signup && (
         <label className="signup-consent">
           <input
@@ -130,25 +137,36 @@ export function AuthForm({
         </label>
       )}
       {["login", "signup"].includes(mode) && (
-        <div className="public-actions">
+        <div className="public-actions auth-providers">
           <button
-            className="public-button"
+            className="public-button provider-button"
             disabled={busy || !available.google || (signup && !accepted)}
             onClick={() => social("google")}
           >
+            <span className="provider-mark google-mark" aria-hidden="true">
+              G
+            </span>
             Continue with Google{!available.google ? " (unavailable)" : ""}
           </button>
           <button
-            className="public-button"
+            className="public-button provider-button"
             disabled={busy || !available.twitter || (signup && !accepted)}
             onClick={() => social("twitter")}
           >
+            <span className="provider-mark" aria-hidden="true">
+              𝕏
+            </span>
             Continue with X{!available.twitter ? " (unavailable)" : ""}
           </button>
         </div>
       )}
+      {["login", "signup"].includes(mode) && (
+        <div className="auth-email-divider">
+          <span>Or continue with email</span>
+        </div>
+      )}
       {mode !== "auth-error" && (
-        <form onSubmit={submit} className="account-form">
+        <form onSubmit={submit} className="account-form" aria-busy={busy}>
           {signup && (
             <label>
               Name
@@ -170,25 +188,45 @@ export function AuthForm({
           {password && (
             <label>
               Password
-              <input
-                name="password"
-                type={visible ? "text" : "password"}
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-                minLength={12}
-                maxLength={128}
-                required
-              />
-              <button type="button" onClick={() => setVisible(!visible)}>
-                {visible ? "Hide" : "Show"} password
-              </button>
+              <span className="password-control">
+                <input
+                  name="password"
+                  type={visible ? "text" : "password"}
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
+                  minLength={12}
+                  maxLength={128}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setVisible(!visible)}
+                  aria-label={visible ? "Hide password" : "Show password"}
+                  aria-pressed={visible}
+                >
+                  {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+                  <span className="sr-only">
+                    {visible ? "Hide" : "Show"} password
+                  </span>
+                </button>
+              </span>
+              {mode !== "login" && (
+                <span className="field-hint">Use at least 12 characters.</span>
+              )}
             </label>
           )}
           <button
             className="public-button"
             disabled={busy || !available.email || (signup && !accepted)}
           >
+            {busy && (
+              <LoaderCircle
+                size={16}
+                className="busy-spinner"
+                aria-hidden="true"
+              />
+            )}
             {busy
               ? "Please wait…"
               : mode === "login"
@@ -196,11 +234,12 @@ export function AuthForm({
                 : signup
                   ? "Create account"
                   : "Continue"}
+            {!busy && <ArrowRight size={17} aria-hidden="true" />}
           </button>
           {!available.email && (
             <p>
-              Email authentication is unavailable until the operator configures
-              secure sessions, MongoDB and transactional email.
+              Email sign-in is not available right now. Try an available sign-in
+              option above or check back later.
             </p>
           )}
         </form>
@@ -208,17 +247,29 @@ export function AuthForm({
       <p role="status" aria-live="polite">
         {message}
       </p>
-      <div className="public-actions">
-        <Link href={authHref("/login")}>Sign in</Link>
-        <Link href={authHref("/signup")}>Create account</Link>
-        <Link href={authHref("/forgot-password")}>Forgot password?</Link>
-        <Link href={authHref("/verify-email")}>Resend verification</Link>
+      <div className="auth-form-footer">
+        <p className="auth-switch">
+          {signup ? "Already have an account? " : "New to CROWDZERO? "}
+          <Link href={authHref(signup ? "/login" : "/signup")}>
+            {signup ? "Sign in" : "Create account"}
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </p>
+        <nav className="auth-help-links" aria-label="Sign-in help">
+          <Link href={authHref("/forgot-password")}>Forgot password?</Link>
+          <span aria-hidden="true">·</span>
+          <Link href={authHref("/verify-email")}>Resend verification</Link>
+        </nav>
+        <p className="auth-security-note">
+          <LockKeyhole size={14} aria-hidden="true" />
+          Use the same sign-in method you used to create your account.
+        </p>
+        <nav className="auth-legal-links" aria-label="Legal">
+          <Link href="/privacy-policy">Privacy</Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/terms-of-service">Terms</Link>
+        </nav>
       </div>
-      <p>
-        Each account uses its original authentication method.{" "}
-        <Link href="/privacy-policy">Privacy</Link> ·{" "}
-        <Link href="/terms-of-service">Terms</Link>
-      </p>
     </div>
   );
 }

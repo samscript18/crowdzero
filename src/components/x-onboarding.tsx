@@ -41,9 +41,8 @@ export function XOnboarding() {
       </button>
       <p role="status">{message}</p>
       <p>
-        Open the verification email in this browser within ten minutes, then
-        sign in with X again. Personal features remain unavailable until
-        verification and terms acceptance are complete.
+        Open the email link in this browser within ten minutes. Then sign in
+        with X again to finish setting up your account.
       </p>
     </form>
   );

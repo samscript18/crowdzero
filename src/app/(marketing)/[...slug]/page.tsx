@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { PublicShell } from "@/components/public-site";
 import { articles, engines } from "@/lib/public-content";
+import { PublicArticle } from "@/components/public-article";
 function article(slug: string[]) {
   if (slug[0] === "features" && slug.length === 2) {
     const e = engines.find((e) => e.slug === slug[1]);
@@ -75,34 +75,11 @@ export default async function Page({
   if (!a) notFound();
   return (
     <PublicShell>
-      <main id="main" className="public-article">
-        <p className="public-eyebrow">CROWDZERO / {slug.join(" / ")}</p>
-        <h1>{a.title}</h1>
-        <p className="public-lead">{a.intro}</p>
-        {a.sections.map((s) => (
-          <section key={s.title}>
-            <h2>{s.title}</h2>
-            <p>{s.text}</p>
-          </section>
-        ))}
-        {slug[0] === "contact" &&
-          (process.env.SUPPORT_EMAIL ? (
-            <a
-              className="public-button"
-              href={"mailto:" + process.env.SUPPORT_EMAIL}
-            >
-              Email support
-            </a>
-          ) : (
-            <p role="status">
-              The operator has not configured a support email. Contact delivery
-              is currently unavailable.
-            </p>
-          ))}
-        <Link className="public-button" href="/dashboard">
-          Explore the workspace ↗
-        </Link>
-      </main>
+      <PublicArticle
+        article={a}
+        slug={slug}
+        supportEmail={process.env.SUPPORT_EMAIL}
+      />
     </PublicShell>
   );
 }

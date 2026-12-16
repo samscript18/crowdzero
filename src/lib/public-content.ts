@@ -1,10 +1,12 @@
 export const engines = [
   {
     slug: "reputation",
+    summary:
+      "A trader’s score compares past calls with the crowd at the time. Check the number of calls and the quality of the record alongside the score.",
     title: "Who should I listen to?",
-    name: "Reputation",
+    name: "Trader scores",
     workspace: "traders",
-    description: "Performance earns attention. Popularity does not.",
+    description: "See a trader’s track record before you follow them.",
     paragraphs: [
       "Reputation measures squared-error advantage against crowd positioning at entry. The score starts at 50, is bounded to 0–100 and uses a 90-day age half-life. It is not a probability of winning.",
       "Retrospective calls receive quarter weight. Assumed or generated opening calls do not score. Verified requires a score of at least 80 and at least 25 qualifying calls. Inspect the sample and integrity evidence alongside the score.",
@@ -13,10 +15,13 @@ export const engines = [
   },
   {
     slug: "consensus",
+    summary:
+      "See how many traders favor each direction. Then compare a view where traders with stronger track records have more influence.",
     title: "What are proven traders betting on?",
-    name: "Consensus",
+    name: "Market views",
     workspace: "consensus",
-    description: "See the disagreement beneath the headline crowd.",
+    description:
+      "Compare what the crowd thinks with what higher-scoring traders think.",
     paragraphs: [
       "Compare raw positioning, Centaur smart-group long share and reputation-weighted positioning. CROWDZERO weights distinct traders continuously by reputation, using a qualifying same-asset specialist score where available.",
       "Hedged traders contribute half to each direction. Smart-group long share is derived from counts; net positioning is a separate measure. Consensus shares describe beliefs, not calibrated probabilities.",
@@ -25,10 +30,12 @@ export const engines = [
   },
   {
     slug: "exposure",
+    summary:
+      "Assets with different names can react to the same market forces. See the themes that connect them. Position counts are not the value of your investments.",
     title: "What risk am I missing?",
-    name: "Exposure",
+    name: "Shared risks",
     workspace: "exposure",
-    description: "Different tickers can still express the same underlying bet.",
+    description: "See when different assets share the same risks.",
     paragraphs: [
       "Theme classifications connect positions with shared economic drivers. Following several traders can still produce concentrated exposure to a single theme. Unknown classifications remain visible.",
       "Exposure uses counts of positions. These are not capital weights, dollar exposure, leverage or your personal holdings. Trader position sizes and actual user fills are not established by public posts.",
@@ -37,10 +44,12 @@ export const engines = [
   },
   {
     slug: "proof",
+    summary:
+      "Review what happened after earlier calls and alerts. Losses and missing results stay visible. Past performance does not guarantee future returns.",
     title: "Has this actually worked before?",
-    name: "Proof",
+    name: "Past results",
     workspace: "proof",
-    description: "Evidence includes failed signals and missing outcomes.",
+    description: "Review past results, including losses and gaps in the data.",
     paragraphs: [
       "Next-call tests use point-in-time reputation. Reconstructed divergence tests replay historical live-entry events against direction-adjusted fixed-window returns, with at most one qualifying sample per asset per day.",
       "Historical Centaur baseline comparisons require preserved snapshots and price marks. A current baseline cannot establish historical performance. Sample sizes, Wilson confidence intervals and missing outcomes must accompany results.",
@@ -49,10 +58,12 @@ export const engines = [
   },
   {
     slug: "intelligence",
+    summary:
+      "Read updates about changes in trader positions and market views. Each report links back to the records behind it.",
     title: "Which changes deserve attention?",
-    name: "Intelligence",
+    name: "Market updates",
     workspace: "reports",
-    description: "Evidence-backed findings you can inspect and revisit.",
+    description: "Catch up on market changes and see the details behind them.",
     paragraphs: [
       "Findings cover consensus divergence, consensus shifts, shared theme crowding, highly rated trader adds and reversals, and ended theses backed by Verified traders. Each finding carries evidence identifiers.",
       "Reports preserve context and link back to the underlying traders and assets. Downloadable cards support evidence review. Delivery requires explicit configuration and permission for the intended distribution.",
@@ -66,18 +77,19 @@ export type PublicArticle = {
   sections: { title: string; text: string }[];
 };
 export const workflow = [
-  "Centaur ingestion",
-  "Historical reconstruction",
-  "Reputation scoring",
-  "Weighted consensus",
-  "Exposure analysis",
-  "Proof and verification",
-  "Intelligence distribution",
+  "Collect trading records",
+  "Put past calls in order",
+  "Score trader track records",
+  "Compare trader opinions",
+  "Find shared risks",
+  "Check past results",
+  "Share permitted updates",
 ];
 export const articles: Record<string, PublicArticle> = {
   about: {
-    title: "Evidence before influence.",
-    intro: "CROWDZERO is the audit layer for social trading.",
+    title: "Know more before you follow.",
+    intro:
+      "CROWDZERO helps you understand trader records, market opinions and shared risks.",
     sections: [
       {
         title: "Our mission",
@@ -90,18 +102,18 @@ export const articles: Record<string, PublicArticle> = {
     ],
   },
   features: {
-    title: "Five engines. One evidence trail.",
+    title: "Five tools. A clearer market picture.",
     intro:
-      "Move from trader credibility to collective beliefs, underlying risk and historical verification.",
+      "Review trader records, compare positions, spot shared risks and check past results.",
     sections: engines.map((e) => ({
       title: e.name,
       text: e.paragraphs.join(" "),
     })),
   },
   "how-it-works": {
-    title: "From source events to inspectable intelligence.",
+    title: "How your market view comes together.",
     intro:
-      "CROWDZERO reconstructs history before evaluating credibility and collective positioning.",
+      "We bring trading records together, check past calls and show you where traders agree or disagree.",
     sections: workflow.map((title, i) => ({
       title,
       text: [
@@ -116,16 +128,16 @@ export const articles: Record<string, PublicArticle> = {
     })),
   },
   methodology: {
-    title: "Every formula needs its assumptions.",
+    title: "How we calculate the scores.",
     intro:
-      "The implemented methodology is open to inspection. It is not an independent audit of the Credence system.",
+      "Learn what goes into each score and where the data has limits. These methods are not an independent audit of Credence.",
     sections: engines.map((e) => ({
       title: e.name,
       text: e.paragraphs.join(" "),
     })),
   },
   integrations: {
-    title: "Intelligence where you work.",
+    title: "Connect the tools you already use.",
     intro: "Use the existing REST API, MCP server and agent adapters.",
     sections: [
       {
@@ -143,8 +155,9 @@ export const articles: Record<string, PublicArticle> = {
     ],
   },
   developers: {
-    title: "Give agents an evidence check.",
-    intro: "Connect structured intelligence to your own workflow.",
+    title: "Build with CROWDZERO data.",
+    intro:
+      "Use our API and agent tools to bring market research into your own app.",
     sections: [
       {
         title: "Read the REST API",
@@ -180,8 +193,8 @@ export const articles: Record<string, PublicArticle> = {
     ],
   },
   faq: {
-    title: "Questions worth asking.",
-    intro: "Understand the evidence before acting on it.",
+    title: "Your questions, answered.",
+    intro: "Get to know the platform, the scores and the limits of the data.",
     sections: [
       {
         title: "Does CROWDZERO execute trades?",
@@ -197,7 +210,7 @@ export const articles: Record<string, PublicArticle> = {
       },
       {
         title: "Do signals guarantee returns?",
-        text: "No. Historical reconstructions have limitations and fixed-window returns exclude trading costs, funding, leverage and sizing.",
+        text: "No. Put past calls in orders have limitations and fixed-window returns exclude trading costs, funding, leverage and sizing.",
       },
       {
         title: "Can I use the developer interfaces?",

@@ -1,3 +1,4 @@
+import { publishingConnectionStatus } from "./x-publishing-connection";
 import { requireCentaurPermission } from "./centaur-permission";
 import { ObjectId } from "mongodb";
 import { boundedJson } from "@/lib/request-body";
@@ -360,6 +361,7 @@ export function createAdministrationHandler(
           {
             configuration: connectionStatus(),
             authentication: authAvailability(),
+            xPublishing: await publishingConnectionStatus(db),
             brevo: !!process.env.BREVO_API_KEY,
             database: !!(await db.command({ ping: 1 })).ok,
           },

@@ -53,11 +53,13 @@ export async function materialize(raw: RawData) {
           symbol: a.symbol,
           resolvedAssetClass: a.resolvedAssetClass,
           theme: a.theme,
+          logoUrl: a.logoUrl,
         })),
         traders: raw.traders.map((t) => ({
           id: t.id,
           name: t.name,
           slug: t.slug,
+          avatarUrl: t.avatarUrl,
           source: t.source
             ? {
                 handle: t.source.handle,
@@ -106,9 +108,6 @@ export async function readMaterialized(
     {
       projection: {
         "value.raw.assets.instruments": 0,
-        "value.raw.assets.logoUrl": 0,
-        "value.raw.traders.avatarUrl": 0,
-        "value.raw.traders.source.avatarUrl": 0,
       },
     },
   );
@@ -131,6 +130,48 @@ export async function readMaterialized(
       .sort({ loggedAt: -1 })
       .toArray(),
   ]);
+  const missingTraders = doc.value.raw.traders.filter((t) => !t.avatarUrl);
+  const missingAssets = doc.value.raw.assets.filter((a) => !a.logoUrl);
+  if (missingTraders.length || missingAssets.length) {
+    const meta = await db
+      .collection("metadata")
+      .findOne({ _id: "sync" as never });
+    const images = async (name: string, ids: number[], field: string) =>
+      ids.length
+        ? db
+            .collection(name + (meta?.generation ? "_datasets" : ""))
+            .find(
+              {
+                ...(meta?.generation ? { generation: meta.generation } : {}),
+                id: { $in: ids },
+              },
+              { projection: { _id: 0, id: 1, [field]: 1 } },
+            )
+            .toArray()
+        : [];
+    const [traders, assets] = await Promise.all([
+      images(
+        "traders",
+        missingTraders.map((t) => t.id),
+        "avatarUrl",
+      ),
+      images(
+        "assets",
+        missingAssets.map((a) => a.id),
+        "logoUrl",
+      ),
+    ]);
+    const avatars = new Map(traders.map((t) => [t.id, t.avatarUrl])),
+      logos = new Map(assets.map((a) => [a.id, a.logoUrl]));
+    doc.value.raw.traders = doc.value.raw.traders.map((t) => ({
+      ...t,
+      avatarUrl: t.avatarUrl || avatars.get(t.id),
+    }));
+    doc.value.raw.assets = doc.value.raw.assets.map((a) => ({
+      ...a,
+      logoUrl: a.logoUrl || logos.get(a.id),
+    }));
+  }
   return { ...doc.value, snapshots: snapshots.reverse(), alerts };
 }
 export async function fullReputation(

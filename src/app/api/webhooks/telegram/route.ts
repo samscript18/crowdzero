@@ -1,3 +1,6 @@
+import { telegramListReply } from "@/lib/telegram-list";
+import { telegramHelp, telegramCommandKeyboard } from "@/lib/telegram-public";
+import { telegramQueryReply } from "@/lib/telegram-queries";
 import {
   redeemTelegramLink,
   setLinkedTelegramEnabled,
@@ -6,7 +9,6 @@ import {
   subscription,
   saveSubscription,
   telegram,
-  runTool,
   parseTelegramCommand,
 } from "@/lib/integrations";
 import { claimTelegramUpdate, finishTelegramUpdate } from "@/lib/store";
@@ -49,14 +51,13 @@ export async function POST(r: Request) {
         active: true,
         token: crypto.randomUUID(),
       };
-    let reply =
-      "Commands: /start, /follow trader 123, /follow asset 1, /follow theme AI & semiconductors, /unfollow trader 123, /list, /consensus BTC, /score 123, /stop";
+    let reply = telegramHelp;
     if (command === "/start" && words[0]?.startsWith("link_")) {
       const linked =
         m.chat.type === "private" &&
         (await redeemTelegramLink(words[0].slice(5), chatId));
       reply = linked
-        ? "Your CROWDZERO account is connected."
+        ? "Your CROWDZERO account is connected.\n\n" + telegramHelp
         : "This linking request is invalid, expired or already used.";
     } else if (command === "/start") {
       await setLinkedTelegramEnabled(chatId, true);
@@ -68,12 +69,10 @@ export async function POST(r: Request) {
       await saveSubscription(s);
       reply = "Personal alerts paused.";
     } else if (command === "/list") {
-      reply = JSON.stringify({
-        active: s.active,
-        traders: s.traderIds,
-        assets: s.assetIds,
-        themes: s.themes,
-      });
+      reply =
+        m.chat.type === "private"
+          ? await telegramListReply(chatId)
+          : "Use /list in a private chat with this bot to view your followed topics.";
     } else if (
       s.accountLinked &&
       (command === "/follow" || command === "/unfollow")
@@ -102,25 +101,20 @@ export async function POST(r: Request) {
           chatId,
           "Use /follow trader 123, /follow asset 1 or /follow theme Theme name",
         );
+        await finishTelegramUpdate(claimedId, "processed");
         return Response.json({ ok: true });
       }
       await saveSubscription(s);
       reply = "Your alert preferences have been saved.";
-    } else if (command === "/consensus") {
-      reply = JSON.stringify(
-        await runTool("get_consensus", { asset: words[0] }),
-      ).slice(0, 3900);
-    } else if (command === "/score") {
-      const result = (await runTool("get_trader_score", {
-        traderId: Number(words[0]),
-      })) as Record<string, unknown>;
-      reply = JSON.stringify({
-        ...result,
-        history: undefined,
-        coverage: undefined,
-      }).slice(0, 3900);
+    } else if (command === "/consensus" || command === "/score") {
+      reply = await telegramQueryReply(command, words);
     }
-    await telegram(chatId, reply);
+
+    await telegram(
+      chatId,
+      reply,
+      m.chat.type === "private" ? telegramCommandKeyboard : undefined,
+    );
     await finishTelegramUpdate(claimedId, "processed");
     return Response.json({ ok: true });
   } catch {

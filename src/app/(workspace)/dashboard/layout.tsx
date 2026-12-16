@@ -1,3 +1,4 @@
+import { SessionLoader } from "@/components/session-loader";
 import { Suspense } from "react";
 import { WorkspaceShell } from "@/components/workspace-shell";
 export default function WorkspaceLayout({
@@ -6,13 +7,7 @@ export default function WorkspaceLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="loading-screen" role="status">
-          Loading workspace…
-        </div>
-      }
-    >
+    <Suspense fallback={<SessionLoader />}>
       <WorkspaceShell>{children}</WorkspaceShell>
     </Suspense>
   );

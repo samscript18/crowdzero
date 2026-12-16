@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { WorkspaceShell } from "@/components/workspace-shell";
+import { SessionLoader } from "@/components/session-loader";
 import { notFound, redirect } from "next/navigation";
 import { adminAccess } from "@/lib/user-access";
 import { AdminWorkspace } from "@/components/admin-workspace";
@@ -29,5 +32,11 @@ export default async function Page({
   } catch {
     redirect("/login");
   }
-  return <AdminWorkspace section={name} />;
+  return (
+    <Suspense fallback={<SessionLoader />}>
+      <WorkspaceShell>
+        <AdminWorkspace section={name} />
+      </WorkspaceShell>
+    </Suspense>
+  );
 }

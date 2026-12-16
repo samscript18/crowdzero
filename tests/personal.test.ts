@@ -9,14 +9,26 @@ function fixture() {
   const match = (
     row: Record<string, unknown>,
     query: Record<string, unknown>,
-  ) =>
-    Object.entries(query).every(([k, v]) =>
-      typeof v === "object" && v !== null && "$gt" in v
-        ? String(row[k]) > String((v as { $gt: unknown }).$gt)
-        : typeof v === "object" && v !== null && "$ne" in v
-          ? row[k] !== v.$ne
-          : row[k] === v,
-    );
+  ): boolean =>
+    Object.entries(query).every(([k, v]) => {
+      if (k === "$or")
+        return (v as Record<string, unknown>[]).some((part) =>
+          match(row, part),
+        );
+      if (v === null) return row[k] == null;
+      if (typeof v === "object" && v !== null && !(v instanceof Date)) {
+        if ("$gt" in v) return String(row[k]) > String(v.$gt);
+        if ("$lt" in v)
+          return (
+            row[k] != null &&
+            (row[k] as string | number) < (v.$lt as string | number)
+          );
+        if ("$ne" in v) return row[k] !== v.$ne;
+      }
+      return row[k] instanceof Date && v instanceof Date
+        ? row[k].getTime() === v.getTime()
+        : row[k] === v;
+    });
   const db = {
     collection: (name: string) => {
       const rows = tables.get(name) || [];
@@ -33,7 +45,20 @@ function fixture() {
             .filter((r) => match(r, query))
             .map((r) => ({ ...r }));
           const cursor = {
-            sort: () => cursor,
+            sort: (order: Record<string, number>) => {
+              result.sort((a, b) => {
+                for (const [key, direction] of Object.entries(order)) {
+                  const av = a[key] as string | number,
+                    bv = b[key] as string | number;
+                  if (av === bv) continue;
+                  if (av == null) return -direction;
+                  if (bv == null) return direction;
+                  return (av < bv ? -1 : 1) * direction;
+                }
+                return 0;
+              });
+              return cursor;
+            },
             limit: (n: number) => {
               result = result.slice(0, n);
               return cursor;
@@ -81,24 +106,30 @@ function fixture() {
     user: { id: owner, name: owner },
     db,
   })) as unknown as typeof userAccess;
-  const analyzeData = (async () => ({
-    raw: { traders: [{ id: 1 }], assets: [{ id: 2 }] },
-    findings: [
-      {
-        id: "report-1",
-        title: "Real fixture evidence",
-        traderIds: [1],
-        severity: 30,
-        kind: "divergence",
-      },
-    ],
-    alerts: [],
-    exposure: [{ theme: "Theme" }],
-    reputations: [{ traderId: 1, score: 85, calls: 30 }],
-  })) as unknown as typeof analyze;
+  let analysisReads = 0;
+  const analyzeData = (async () => {
+    analysisReads++;
+    return {
+      raw: { traders: [{ id: 1 }], assets: [{ id: 2 }] },
+      findings: [
+        {
+          id: "report-1",
+          title: "Real fixture evidence",
+          traderIds: [1],
+          severity: 30,
+          kind: "divergence",
+        },
+      ],
+      alerts: [],
+      exposure: [{ theme: "Theme" }],
+      reputations: [{ traderId: 1, score: 85, calls: 30 }],
+    };
+  }) as unknown as typeof analyze;
   const handler = createUserHandler(access, analyzeData);
   return {
     tables,
+    analysisReads: () => analysisReads,
+    access,
     as: (id: string) => {
       owner = id;
     },
@@ -114,7 +145,7 @@ function fixture() {
           headers: { origin, "content-type": "application/json" },
           ...(body ? { body: JSON.stringify(body) } : {}),
         }),
-        { params: Promise.resolve({ resource }) },
+        { params: Promise.resolve({ resource: resource.split("?")[0] }) },
       ),
   };
 }
@@ -181,48 +212,52 @@ test("notification read operations enforce ownership and mutation requests enfor
   assert.equal((await f.call("following", { id: "nonexistent" })).status, 400);
 });
 
-test("Telegram linking rejects expired tokens and token replay", async () => {
-  const { redeemTelegramLink } = await import("../src/lib/telegram-link");
-  const { createHash } = await import("node:crypto");
-  const token = "a".repeat(64);
-  let claimed = false;
-  let expired = false;
-  const links: unknown[] = [];
-  const db = {
-    collection: (name: string) =>
-      name === "telegramLinkTokens"
-        ? {
-            findOneAndDelete: async (query: { tokenHash: string }) => {
-              assert.equal(
-                query.tokenHash,
-                createHash("sha256").update(token).digest("hex"),
-              );
-              if (claimed || expired) return null;
-              claimed = true;
-              return { userId: "alice" };
+for (const tokenLength of [48, 64]) {
+  test(`Telegram linking rejects expired tokens and token replay (${tokenLength} characters)`, async () => {
+    const { redeemTelegramLink } = await import("../src/lib/telegram-link");
+    const { createHash } = await import("node:crypto");
+    const token = "a".repeat(tokenLength);
+    let claimed = false;
+    let expired = false;
+    const links: unknown[] = [];
+    const db = {
+      collection: (name: string) =>
+        name === "telegramLinkTokens"
+          ? {
+              findOneAndDelete: async (query: { tokenHash: string }) => {
+                assert.equal(
+                  query.tokenHash,
+                  createHash("sha256").update(token).digest("hex"),
+                );
+                if (claimed || expired) return null;
+                claimed = true;
+                return { userId: "alice" };
+              },
+            }
+          : {
+              findOne: async () => null,
+              insertOne: async (row: unknown) => {
+                links.push(row);
+              },
             },
-          }
-        : {
-            findOne: async () => null,
-            insertOne: async (row: unknown) => {
-              links.push(row);
-            },
-          },
-  };
-  const loader = (async () =>
-    db) as unknown as typeof import("../src/lib/store").database;
-  assert.equal(
-    await redeemTelegramLink("invalid", "private-chat", loader),
-    false,
-  );
-  expired = true;
-  assert.equal(await redeemTelegramLink(token, "private-chat", loader), false);
-  expired = false;
-  assert.equal(await redeemTelegramLink(token, "private-chat", loader), true);
-  assert.equal(await redeemTelegramLink(token, "other-chat", loader), false);
-  assert.equal(links.length, 1);
-});
-
+    };
+    const loader = (async () =>
+      db) as unknown as typeof import("../src/lib/store").database;
+    assert.equal(
+      await redeemTelegramLink("invalid", "private-chat", loader),
+      false,
+    );
+    expired = true;
+    assert.equal(
+      await redeemTelegramLink(token, "private-chat", loader),
+      false,
+    );
+    expired = false;
+    assert.equal(await redeemTelegramLink(token, "private-chat", loader), true);
+    assert.equal(await redeemTelegramLink(token, "other-chat", loader), false);
+    assert.equal(links.length, 1);
+  });
+}
 test("relevant findings become persistent notifications once and read state survives refresh", async () => {
   const f = fixture();
   await f.call("following", { id: "1" });
@@ -278,4 +313,107 @@ test("chunked request bodies are canceled when their byte limit is exceeded", as
   } as RequestInit);
   await assert.rejects(() => boundedText(request, 15), /BODY_TOO_LARGE/);
   assert.equal(canceled, true);
+});
+
+test("private collections paginate by stable cursor and saved status stays owner scoped", async () => {
+  const f = fixture();
+  f.tables.set(
+    "personal_saved",
+    Array.from({ length: 15 }, (_, i) => ({
+      userId: "alice",
+      id: "report-" + String(i).padStart(2, "0"),
+    })),
+  );
+  const first = await (await f.call("saved?limit=12")).json();
+  assert.equal(first.rows.length, 12);
+  assert.equal(first.next, "report-11");
+  const next = await (await f.call("saved?limit=12&cursor=report-11")).json();
+  assert.equal(next.rows.length, 3);
+  assert.equal(next.next, null);
+  const saved = await (await f.call("saved?id=report-14")).json();
+  assert.equal(saved.rows.length, 1);
+  assert.equal(saved.rows[0].id, "report-14");
+  f.as("bob");
+  assert.deepEqual(
+    (await (await f.call("saved?id=report-14")).json()).rows,
+    [],
+  );
+});
+
+test("follow ID reads skip analytics while retaining owner isolation and pagination", async () => {
+  const f = fixture();
+  f.tables.set("personal_following", [
+    { userId: "alice", id: "1" },
+    { userId: "alice", id: "2" },
+    { userId: "bob", id: "3" },
+  ]);
+  const handler = createUserHandler(f.access, (async () => {
+    throw Error("Analytics must not run for IDs");
+  }) as typeof analyze);
+  const response = await handler(
+    new Request("http://localhost:3000/api/user/following?view=ids&limit=1"),
+    { params: Promise.resolve({ resource: "following" }) },
+  );
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.rows, [{ id: "1" }]);
+  assert.equal(data.next, "1");
+  assert.match(response.headers.get("cache-control") || "", /no-store/);
+  f.as("bob");
+  const other = await handler(
+    new Request("http://localhost:3000/api/user/following?view=ids"),
+    { params: Promise.resolve({ resource: "following" }) },
+  );
+  assert.deepEqual((await other.json()).rows, [{ id: "3" }]);
+});
+
+test("notification pagination reads saved rows without regenerating analytics", async () => {
+  const f = fixture();
+  await f.call("following", { id: "1" });
+  const before = f.analysisReads();
+  const first = await (
+    await f.call("notifications?refresh=false&limit=12")
+  ).json();
+  assert.deepEqual(first.rows, []);
+  assert.equal(f.analysisReads(), before);
+  await f.call("notifications");
+  assert.equal(f.analysisReads(), before + 1);
+  const saved = await (
+    await f.call("notifications?refresh=false&limit=12")
+  ).json();
+  assert.equal(saved.rows.length, 1);
+  assert.equal(saved.total, 1);
+  await f.call("notifications?cursor=report-1&limit=12");
+  assert.equal(f.analysisReads(), before + 1);
+});
+
+test("notifications sort newest first across pages with timestamp ties and missing dates", async () => {
+  const f = fixture();
+  const date = (day: number) => new Date(`2026-12-${day}T14:00:00Z`);
+  f.tables.set("personal_notifications", [
+    { userId: "alice", id: "z-old", createdAt: date(10) },
+    { userId: "alice", id: "a-new", createdAt: date(16) },
+    { userId: "alice", id: "b-new", createdAt: date(16) },
+    { userId: "alice", id: "undated" },
+    { userId: "bob", id: "private", createdAt: date(17) },
+  ]);
+  const first = await (
+    await f.call("notifications?refresh=false&limit=1")
+  ).json();
+  assert.deepEqual(
+    first.rows.map((r: { id: string }) => r.id),
+    ["b-new"],
+  );
+  const seen = [first.rows[0].id];
+  let cursor = first.next;
+  while (cursor) {
+    const response = await f.call(
+      `notifications?refresh=false&limit=1&cursor=${cursor}`,
+    );
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    seen.push(...payload.rows.map((r: { id: string }) => r.id));
+    cursor = payload.next;
+  }
+  assert.deepEqual(seen, ["b-new", "a-new", "z-old", "undated"]);
 });
