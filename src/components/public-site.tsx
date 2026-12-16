@@ -15,6 +15,8 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           <Link href="/how-it-works">How it works</Link>
           <Link href="/developers">Developers</Link>
           <Link href="/docs">Resources</Link>
+          <Link href="/login">Login</Link>
+          <Link href="/signup">Get started</Link>
         </nav>
         <Link className="public-button" href="/dashboard">
           Explore platform ↗
@@ -42,6 +44,13 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
             "docs",
             "faq",
             "contact",
+            "privacy",
+            "terms",
+            "cookies",
+            "disclaimer",
+            "risk-disclosure",
+            "data-sources",
+            "security",
           ].map((p) => (
             <Link key={p} href={"/" + p}>
               {p.replaceAll("-", " ")}
@@ -219,6 +228,25 @@ export function Landing() {
               <Link href="/integrations">Integration requirements →</Link>
             </article>
           </div>
+        </section>
+        <section className="public-section">
+          <p className="public-eyebrow">MAKE THE EVIDENCE RELEVANT</p>
+          <h2>Your follows. Your questions.</h2>
+          <p className="public-lead">
+            Create an account to follow traders, maintain asset and theme
+            watchlists, save intelligence reports and investigate shared
+            exposure.
+          </p>
+          <p>
+            Persistent notifications bring relevant changes into your workspace.
+            Configure categories, thresholds, frequency, quiet hours and
+            timezone. Telegram linking uses short-lived, single-use tokens;
+            email and Telegram delivery require operator configuration and your
+            chosen preferences.
+          </p>
+          <Link className="public-button" href="/signup">
+            Create an account →
+          </Link>
         </section>
         <section className="public-section public-final">
           <h2>

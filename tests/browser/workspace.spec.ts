@@ -5,15 +5,15 @@ test("all product surfaces load without browser exceptions", async ({
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   for (const route of [
-    "/",
+    "/dashboard",
     "/traders",
     "/consensus",
     "/exposure",
     "/proof",
     "/reports",
-    "/methodology",
-    "/integrations",
-    "/settings",
+    "/dashboard/methodology",
+    "/dashboard/integrations",
+    "/dashboard/source-status",
   ]) {
     await page.goto(route);
     await expect(page.locator("h1").first()).toBeVisible();
@@ -21,7 +21,7 @@ test("all product surfaces load without browser exceptions", async ({
     await expect(page.locator("body")).not.toContainText("Application error");
   }
   expect(errors).toEqual([]);
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.evaluate(() => localStorage.setItem("crowdzero:theme", "dark"));
   await page.reload();
   await page.getByRole("button", { name: "Switch to light mode" }).click();
@@ -30,7 +30,7 @@ test("all product surfaces load without browser exceptions", async ({
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.locator("main.content > div").last()).toHaveCSS(
     "opacity",
     "1",
@@ -46,22 +46,14 @@ test("horizon switches, follow preferences, and mobile navigation work", async (
   await page.goto("/traders");
   const follow = page.getByRole("button", { name: /^Follow / }).first();
   if (await follow.count()) {
-    const label = await follow.getAttribute("aria-label");
     await follow.click();
-    await expect(page.getByRole("status").last()).toContainText("added");
-    await page.reload();
-    if (label)
-      await expect(
-        page.getByRole("button", {
-          name: label.replace("Follow", "Unfollow"),
-          exact: true,
-        }),
-      ).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
+    await page.goto("/dashboard/traders");
   }
   await page.getByRole("link", { name: "1D", exact: true }).click();
   await expect(page).toHaveURL(/window=1D/, { timeout: 45000 });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page
     .getByRole("navigation", { name: "Main navigation" })

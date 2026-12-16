@@ -4,7 +4,7 @@ export default defineConfig({
   timeout: 120000,
   expect: { timeout: 45000 },
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: process.env.PUBLIC_TEST_URL || "http://localhost:3000",
     browserName: "chromium",
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH },
     trace: "retain-on-failure",

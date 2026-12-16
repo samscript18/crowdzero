@@ -2,6 +2,23 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   serverExternalPackages: ["mongodb"],
   poweredByHeader: false,
+  async redirects() {
+    return [
+      ...[
+        "traders",
+        "consensus",
+        "exposure",
+        "proof",
+        "reports",
+        "settings",
+      ].map((route) => ({
+        source: `/${route}/:path*`,
+        destination: `/dashboard/${route}/:path*`,
+        permanent: true,
+      })),
+      { source: "/overview", destination: "/dashboard", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

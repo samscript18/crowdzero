@@ -205,7 +205,7 @@ export const articles: Record<string, PublicArticle> = {
       },
       {
         title: "How are subscriptions stored?",
-        text: "The existing workspace stores browser follow preferences locally; the Telegram bot stores its own subscriptions. Account-based personal features require the separate authentication implementation.",
+        text: "Signed-in users store follows, watchlists, saved reports and alert preferences in MongoDB. Telegram bot subscriptions and verified account associations are stored separately. Account export and deletion are available from account settings.",
       },
     ],
   },
@@ -356,4 +356,41 @@ Object.assign(articles, {
       },
     ],
   },
+});
+
+articles["privacy-policy"] = articles.privacy;
+articles["terms-of-service"] = articles.terms;
+articles["cookie-policy"] = articles.cookies;
+articles["acceptable-use"] = {
+  title: "Acceptable Use Policy",
+  intro: "Use the evidence responsibly and respect access boundaries.",
+  sections: [
+    ...legalCommon,
+    {
+      title: "Access and automation",
+      text: "Do not bypass authentication, rate limits or source permission gates. Automated clients must use documented REST and MCP interfaces within configured limits. API availability does not authorize unrestricted scraping or redistribution.",
+    },
+    {
+      title: "Credentials and security",
+      text: "Do not share or misuse credentials, impersonate another user, test destructive payloads, exfiltrate private information or interfere with webhook and publishing controls.",
+    },
+    {
+      title: "Redistribution and representation",
+      text: "Obtain required source permissions before redistribution. Do not present reconstructed results as captured forward results, position counts as capital weights, or analytical classifications as guaranteed investment performance. Abuse can result in access restriction subject to applicable law.",
+    },
+  ],
+};
+
+articles["privacy-policy"].sections.push({
+  title: "Nigeria and applicable privacy rights",
+  text: "Before launch, the operator must document the lawful basis for each processing purpose, assess international transfers and implement applicable access, correction, objection and deletion procedures under the Nigeria Data Protection Act 2023 and other applicable laws. No claim of statutory compliance is made by this draft. Qualified review must establish the operator’s obligations and a monitored rights-request channel.",
+});
+
+articles.disclaimer.sections.push({
+  title: "Data and execution limits",
+  text: "Fixed-window returns are not realized profit or loss. Position counts are not capital-weighted exposure. Data can be delayed, incomplete or corrected. Users remain responsible for their decisions and for obtaining appropriate professional advice.",
+});
+articles["privacy-policy"].sections.push({
+  title: "Account and technical records",
+  text: "Accounts store name, available verified email, original provider identity, sessions, terms acceptance, private follows, watchlists, saved reports, alert preferences and Telegram associations. Google and X identity tokens are separate from operator publishing credentials. Essential cookies support sessions and OAuth state. Sessions expire after seven days, verification records after their configured validity and Telegram linking tokens after ten minutes. Personal data export and deletion are available in account settings. Operator audit records and lawful security retention require an approved retention schedule before launch.",
 });

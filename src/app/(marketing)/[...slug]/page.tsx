@@ -30,6 +30,12 @@ export async function generateMetadata({
   return {
     title: a?.title,
     description: a?.intro,
+    openGraph: {
+      title: a?.title,
+      description: a?.intro,
+      url: "/" + slug.join("/"),
+    },
+    twitter: { card: "summary", title: a?.title, description: a?.intro },
     alternates: { canonical: "/" + slug.join("/") },
   };
 }
