@@ -1,24 +1,41 @@
-import { equal } from "@/lib/security";
 import {
   subscription,
   saveSubscription,
   telegram,
   runTool,
+  parseTelegramCommand,
 } from "@/lib/integrations";
+import { claimTelegramUpdate, finishTelegramUpdate } from "@/lib/store";
+import { verifyTelegramSecret } from "@/lib/security";
 export async function POST(r: Request) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (
-    !secret ||
-    !equal(r.headers.get("x-telegram-bot-api-secret-token") ?? "", secret)
+    !verifyTelegramSecret(
+      r.headers.get("x-telegram-bot-api-secret-token") ?? "",
+      secret ?? "",
+    )
   )
     return Response.json({ error: "Unauthorized" }, { status: 401 });
+  let updateId: number | undefined;
   try {
-    const body = await r.json(),
-      m = body.message;
-    if (!m?.chat?.id || typeof m.text !== "string")
+    const body = await r.json();
+    if (
+      typeof body.update_id !== "number" ||
+      !Number.isSafeInteger(body.update_id) ||
+      body.update_id < 0
+    )
+      return Response.json({ error: "Invalid update ID" }, { status: 400 });
+    const claimedId: number = body.update_id;
+    updateId = claimedId;
+    if (!(await claimTelegramUpdate(claimedId)))
+      return Response.json({ ok: true, duplicate: true });
+    const m = body.message;
+    if (!m?.chat?.id || typeof m.text !== "string") {
+      await finishTelegramUpdate(claimedId, "processed");
       return Response.json({ ok: true });
+    }
     const chatId = String(m.chat.id),
-      [command, ...words] = m.text.trim().split(/\s+/),
+      { command, words } = parseTelegramCommand(m.text),
       s = (await subscription(chatId)) ?? {
         chatId,
         traderIds: [],
@@ -84,8 +101,11 @@ export async function POST(r: Request) {
       }).slice(0, 3900);
     }
     await telegram(chatId, reply);
+    await finishTelegramUpdate(claimedId, "processed");
     return Response.json({ ok: true });
   } catch {
+    if (updateId !== undefined)
+      await finishTelegramUpdate(updateId, "failed").catch(() => {});
     return Response.json({ error: "Bot request failed" }, { status: 503 });
   }
 }

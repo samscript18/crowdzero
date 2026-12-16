@@ -353,6 +353,35 @@ export async function claimWebhook(id: string, payload: unknown) {
     throw e;
   }
 }
+export async function claimTelegramUpdate(updateId: number) {
+  const db = await database();
+  if (!db)
+    throw new Error("MongoDB is required for Telegram update deduplication");
+  await db
+    .collection("telegram_updates")
+    .createIndex({ updateId: 1 }, { unique: true });
+  try {
+    await db.collection("telegram_updates").insertOne({
+      updateId,
+      status: "processing",
+      receivedAt: new Date(),
+    });
+    return true;
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) return false;
+    throw e;
+  }
+}
+export async function finishTelegramUpdate(
+  updateId: number,
+  status: "processed" | "failed",
+) {
+  const db = await database();
+  if (!db) throw new Error("MongoDB is required for Telegram update tracking");
+  await db
+    .collection("telegram_updates")
+    .updateOne({ updateId }, { $set: { status, finishedAt: new Date() } });
+}
 export async function acquireLock(name: string, seconds = 600) {
   const db = await database();
   if (!db) return async () => {};

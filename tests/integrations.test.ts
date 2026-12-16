@@ -9,6 +9,8 @@ import { connectionStatus } from "../src/lib/connection-status";
 import { themeFor } from "../src/lib/themes";
 import { oauth1Authorization, publishXPost } from "../src/lib/x-api";
 import { consumeLocalRateLimit } from "../src/lib/rate-limit";
+import { verifyTelegramSecret } from "../src/lib/security";
+import { parseTelegramCommand } from "../src/lib/integrations";
 import { CrowdZeroClient } from "../integrations/client";
 import { createCrowdZeroPlugin } from "../integrations/elizaos";
 import {
@@ -25,6 +27,17 @@ test("local rate limiter bounds requests and resets after its window", () => {
     consumeLocalRateLimit("key", 2, now + 60_001, store).allowed,
     true,
   );
+});
+test("Telegram webhook secret comparison rejects missing and incorrect secrets", () => {
+  assert.equal(verifyTelegramSecret("secret", "secret"), true);
+  assert.equal(verifyTelegramSecret("wrong", "secret"), false);
+  assert.equal(verifyTelegramSecret("", ""), false);
+});
+test("Telegram commands accept bot-addressed commands and retain arguments", () => {
+  assert.deepEqual(parseTelegramCommand("/FOLLOW@CrowdZeroBot asset 1"), {
+    command: "/follow",
+    words: ["asset", "1"],
+  });
 });
 test("X OAuth 1.0a signs deterministic request parameters", () => {
   const header = oauth1Authorization(

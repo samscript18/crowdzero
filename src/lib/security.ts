@@ -4,6 +4,9 @@ export function equal(a: string, b: string) {
     bb = Buffer.from(b);
   return aa.length === bb.length && timingSafeEqual(aa, bb);
 }
+export function verifyTelegramSecret(header: string, secret: string) {
+  return !!secret && equal(header, secret);
+}
 export function authorized(request: Request, kind: "admin" | "cron" = "admin") {
   const secret =
     kind === "cron" ? process.env.CRON_SECRET : process.env.ADMIN_TOKEN;

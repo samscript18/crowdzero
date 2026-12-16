@@ -125,6 +125,10 @@ export interface Subscription {
   active: boolean;
   token: string;
 }
+export function parseTelegramCommand(text: string) {
+  const [raw = "", ...words] = text.trim().split(/\s+/);
+  return { command: raw.split("@")[0].toLowerCase(), words };
+}
 export async function subscription(chatId: string) {
   const db = await database();
   if (!db) return null;
@@ -264,7 +268,17 @@ async function deliverAlerts() {
         destinations.add(s.chatId);
     for (const chat of destinations) {
       const key = `telegram:${chat}`;
-      if (a.deliveries?.[key]?.status === "sent") continue;
+      if (
+        ["sent", "sending", "unknown"].includes(
+          a.deliveries?.[key]?.status ?? "",
+        )
+      )
+        continue;
+      a.deliveries = {
+        ...a.deliveries,
+        [key]: { status: "sending", at: new Date().toISOString() },
+      };
+      await saveAlert(a);
       try {
         await telegram(chat, alertText(a));
         a.deliveries = {
@@ -273,12 +287,15 @@ async function deliverAlerts() {
         };
         sent++;
       } catch (e) {
+        const message = e instanceof Error ? e.message : "Delivery failed";
         a.deliveries = {
           ...a.deliveries,
           [key]: {
-            status: "failed",
+            status: /timeout|fetch failed|network|socket/i.test(message)
+              ? "unknown"
+              : "failed",
             at: new Date().toISOString(),
-            error: e instanceof Error ? e.message : "Delivery failed",
+            error: message,
           },
         };
       }

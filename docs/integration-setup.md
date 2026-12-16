@@ -44,6 +44,8 @@ Add `--apply` only when the configured public receiver exists. These commands de
 
 Public receiver registration remains deferred with deployment. Telegram send permissions and channel administration still require verification after configuring the actual account.
 
+Telegram update IDs are recorded in MongoDB to suppress webhook redelivery. Alert delivery writes a per-chat `sending` state before the API call; ambiguous network outcomes become `unknown` and are not automatically retried. Bot commands accept `/command@botname` form. After deployment, use the registration preview above, then invoke `--apply` and exercise `/start`, `/follow asset <id>`, `/list`, `/consensus BTC`, `/score <id>`, and `/stop` from Telegram. The operator has separately verified manual channel publishing; webhook-driven personal alerts have not yet been live-verified.
+
 ## X
 
 Text posts use OAuth 1.0a user-context signing when all four `X_API_KEY`, `X_API_KEY_SECRET`, `X_ACCESS_TOKEN`, and `X_ACCESS_TOKEN_SECRET` values are configured. `X_USER_ACCESS_TOKEN` is an OAuth 2 user-context token with `media.write` used to upload the report card through `POST /2/media/upload`; the returned media ID is attached to `POST /2/tweets`. The legacy `X_BEARER_TOKEN` can still authenticate text posting where it has user write permissions, but it cannot authorize media upload. Current X media API documentation requires an OAuth 2 access token for the v2 upload endpoint: https://docs.x.com/x-api/media/upload-media.
