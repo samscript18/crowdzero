@@ -1,0 +1,37 @@
+# Accounts implementation and external setup
+
+The public site is `/`; analytics live under `/dashboard`. Old trader, consensus, exposure, proof and report links redirect while preserving query parameters. REST, MCP, report cards and webhook URLs are unchanged.
+
+Better Auth 1.7.30 uses its MongoDB adapter with the existing pooled connection. Authentication collections are `user`, `account`, `session`, `verification` and database rate-limit records. Email and provider identity indexes are unique. Expiring sessions and verification records use TTL indexes. OAuth credentials are encrypted using the authentication secret. New roles default to USER and cannot be supplied by clients.
+
+Personal collections are `personal_following`, `personal_watchlists`, `personal_saved`, `personal_preferences`, `personal_notifications`, `termsAcceptances`, `telegramLinks`, `telegramLinkTokens` and `adminAuditLogs`. Personal resources enforce owner IDs from the verified session. Personal data is never added to public REST or MCP responses. Individual account deletion leaves shared analytical datasets intact.
+
+## Credentials and callback registration
+
+Set `APP_URL` to the public origin. Set `BETTER_AUTH_URL` to that same origin and `BETTER_AUTH_SECRET` to a cryptographically random secret of at least 32 characters. Keep the secret stable across deployments. Set the existing `MONGODB_URI` and `MONGODB_DB`. Do not overwrite `.env.local`.
+
+Google: create an OAuth client of type Web application in Google Cloud Console → Google Auth Platform → Clients. Configure branding, audience and the consent screen. Add test users while the application is in testing. Configure authorized JavaScript origins `http://localhost:3000` and the production origin. Add exact redirect URIs `http://localhost:3000/api/auth/callback/google` and `https://YOUR_DOMAIN/api/auth/callback/google`. Put the client ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Use only identity scopes. Complete Google's applicable production verification before broad use.
+
+X: create a separate application from the publishing application. Enable OAuth 2.0 user authentication with Web App type and configure website URL. Register `http://localhost:3000/api/auth/callback/twitter` and `https://YOUR_DOMAIN/api/auth/callback/twitter` as callbacks. Set `X_AUTH_CLIENT_ID` and `X_AUTH_CLIENT_SECRET`. Identity requests use `users.read`, `tweet.read` and `users.email`, with no write or offline scope. The library handles state and PKCE. Confirm that your X application has access to confirmed email. Accounts without a confirmed email are rejected safely; no fake email is created. Supporting an email-less identity requires additional account schema and onboarding work. Existing X publication variables remain independent.
+
+Brevo: verify the sender domain and sender address in Brevo's Senders & IP configuration. Add the DNS authentication records shown by Brevo and wait for verification. Create a transactional API key and set `BREVO_API_KEY`; set the verified `EMAIL_FROM`, `EMAIL_FROM_NAME` and monitored `SUPPORT_EMAIL`. Authentication sends actual transactional requests to Brevo; missing configuration disables email authentication. Delivery failures are not represented as successful delivery. Do not enable optional email subscriptions without consent.
+
+Telegram: set `TELEGRAM_BOT_USERNAME` to the bot username without `@`, alongside the existing bot token and webhook secret. Account linking creates a random ten-minute token whose hash is stored in MongoDB. The signed webhook redeems it once from a private chat. Register the existing `/api/webhooks/telegram` HTTPS webhook with Telegram's secret token. Live linking requires deployed HTTPS and authorized bot operations.
+
+## Provider rules and sessions
+
+Automatic and explicit provider linking are disabled. Password creation, provider unlinking and email changes are blocked. Password reset token creation is vetoed for accounts without a credential account. OAuth-only accounts cannot use password reset to acquire credentials. The library identifies accounts by provider and immutable account ID. Same-email OAuth conflicts follow the library's disabled-linking rejection. Authentication responses need further isolated provider and enumeration regression coverage before launch.
+
+OAuth users activate personal features by accepting current terms in `/dashboard/account`. Password registration requires the terms checkbox and records acceptance. Legal drafts are versioned 2026-12-16 and require operator identity, jurisdiction, retention policy and qualified legal review before launch.
+
+Session lifetime is seven days. Private operations re-read the user to reject suspended accounts. Account deletion requires a session created within five minutes and the exact confirmation `DELETE MY ACCOUNT`. Export omits credentials, session tokens and linking token hashes. Exports are currently bounded to 10,000 rows per collection; large-account streaming requires further work.
+
+## Administration
+
+Assign ADMIN only through a trusted database operator: locate the intended verified document in the `user` collection and set `role` to `ADMIN` using MongoDB administration tools. Never accept role assignment from web clients. `/admin` and every administration API independently check the stored role. User suspension, restoration and session revocation are logged as requested and completed operations. No administration operation in this addition publishes messages or invokes Centaur sync.
+
+## Verification and remaining source work
+
+The public website passed TypeScript and a webpack production build before account additions. The original 34 regression tests passed. Full account, browser, security and provider transport verification remains required. Authentication, private resources, account management, linking and administration are source implementations until their tests and external configuration are completed. Alert delivery scheduling, persistent notification generation, complete account settings controls, administration sync/publication controls and the full acceptance suite remain unfinished. This document does not claim production readiness.
+
+Legal source for review: [Nigeria Data Protection Act 2023, NDPC](https://ndpc.gov.ng/wp-content/uploads/2024/03/Nigeria_Data_Protection_Act_2023.pdf). The draft does not determine the operator’s legal basis or claim compliance.

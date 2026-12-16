@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.0",
+    "better-auth": "^1.7.30",
     "framer-motion": "^15.0.2",
     "lucide-react": "^0.468.0",
     "mongodb": "^7.10.0",

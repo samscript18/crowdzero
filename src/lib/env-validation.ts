@@ -5,10 +5,18 @@ export function environmentIssues(
   const issues: string[] = [];
   const has = (name: string) => !!env[name]?.trim();
   const requireKeys = (names: string[]) =>
-    names.filter((name) => !has(name)).forEach((name) => issues.push(`Missing ${name}`));
+    names
+      .filter((name) => !has(name))
+      .forEach((name) => issues.push(`Missing ${name}`));
 
   if (production) {
-    requireKeys(["MONGODB_URI", "CENTAUR_API_KEY", "ADMIN_TOKEN", "CRON_SECRET", "APP_URL"]);
+    requireKeys([
+      "MONGODB_URI",
+      "CENTAUR_API_KEY",
+      "ADMIN_TOKEN",
+      "CRON_SECRET",
+      "APP_URL",
+    ]);
     try {
       const appUrl = new URL(env.APP_URL ?? "");
       if (
@@ -30,11 +38,18 @@ export function environmentIssues(
   }
   if (has("TELEGRAM_BOT_TOKEN")) requireKeys(["TELEGRAM_WEBHOOK_SECRET"]);
   if (has("TWELVE_DATA_API_KEY") !== has("MARKET_SYMBOL_MAP"))
-    issues.push("TWELVE_DATA_API_KEY and MARKET_SYMBOL_MAP must be configured together");
+    issues.push(
+      "TWELVE_DATA_API_KEY and MARKET_SYMBOL_MAP must be configured together",
+    );
   if (has("MARKET_SYMBOL_MAP")) {
     try {
       const map = JSON.parse(env.MARKET_SYMBOL_MAP!);
-      if (!map || typeof map !== "object" || Array.isArray(map) || !Object.keys(map).length)
+      if (
+        !map ||
+        typeof map !== "object" ||
+        Array.isArray(map) ||
+        !Object.keys(map).length
+      )
         issues.push("MARKET_SYMBOL_MAP must be a non-empty asset map");
     } catch {
       issues.push("MARKET_SYMBOL_MAP must be valid JSON");
@@ -49,7 +64,40 @@ export function environmentIssues(
         issues.push(`${key} must be a valid URL`);
       }
     }
-  if (env.PUBLISH_ALERTS !== undefined && !["true", "false"].includes(env.PUBLISH_ALERTS))
+  if (
+    env.PUBLISH_ALERTS !== undefined &&
+    !["true", "false"].includes(env.PUBLISH_ALERTS)
+  )
     issues.push("PUBLISH_ALERTS must be true or false");
+  const authEnabled = [
+    "BETTER_AUTH_SECRET",
+    "GOOGLE_CLIENT_ID",
+    "X_AUTH_CLIENT_ID",
+    "BREVO_API_KEY",
+  ].some(has);
+  if (authEnabled) {
+    requireKeys(["MONGODB_URI", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL"]);
+    if (has("BETTER_AUTH_SECRET") && env.BETTER_AUTH_SECRET!.length < 32)
+      issues.push("BETTER_AUTH_SECRET must contain at least 32 characters");
+    for (const pair of [
+      ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+      ["X_AUTH_CLIENT_ID", "X_AUTH_CLIENT_SECRET"],
+      ["BREVO_API_KEY", "EMAIL_FROM"],
+    ])
+      if (has(pair[0]) !== has(pair[1]))
+        issues.push(pair.join(" and ") + " must be configured together");
+    if (production && has("BETTER_AUTH_URL")) {
+      try {
+        const url = new URL(env.BETTER_AUTH_URL!);
+        if (
+          url.protocol !== "https:" ||
+          url.origin !== new URL(env.APP_URL || "").origin
+        )
+          issues.push("BETTER_AUTH_URL must match the HTTPS APP_URL origin");
+      } catch {
+        issues.push("BETTER_AUTH_URL must be a valid URL");
+      }
+    }
+  }
   return issues;
 }
