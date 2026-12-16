@@ -9,7 +9,7 @@ Requires Node.js 22.12+ and npm. The tested environment uses Node 26.
 1. Run `npm ci`.
 2. Copy `.env.example` to `.env.local` **only if you do not already have a local environment file**.
 3. Set `CENTAUR_API_KEY` and `MONGODB_URI`. The database defaults to `crowdzero`.
-4. Run `npm run sync` to backfill the default 90-day history. Pagination may take several minutes. Permission failures and truncated selections appear under Settings → Source coverage.
+4. Obtain Centaur's written confirmation for the intended storage scope before ingestion. Then run `npm run sync` for the default 90-day history. Pagination may take several minutes; permission failures and truncated selections appear under Settings → Source coverage.
 5. Run `npm run dev` and open `http://localhost:3000`.
 6. Run `npm run worker` in a separate terminal to reconcile signed webhook notifications and create hourly snapshots. Once daily it performs a full reconciliation.
 
@@ -17,17 +17,17 @@ The web server displays an honest empty state before the initial sync. It never 
 
 ## Product
 
-| Surface | Route | Function |
-|---|---|---|
-| Overview | `/` | Divergences, reputation leaders, consensus history, crowding and findings |
-| Traders | `/traders`, `/traders/:id` | Search, sorting, follows, scores, integrity, specialists and call evidence |
-| Consensus | `/consensus`, `/consensus/:assetId` | Raw, Centaur smart, reputation-weighted positioning and opposing theses |
-| Exposure | `/exposure` | Theme network, position concentration, My follows and measured correlations |
-| Proof | `/proof` | Next-call cohort tests, calibration, captured baseline results and full alert outcomes |
-| Intelligence | `/reports`, `/reports/:id` | Evidence reports and downloadable share cards |
-| Methodology | `/methodology` | Formula, assumptions, source coverage and statistical limits |
-| Integrations | `/integrations` | MCP, REST and agent setup |
-| Settings | `/settings` | Connections, channel status, protected sync and source completeness |
+| Surface      | Route                               | Function                                                                               |
+| ------------ | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| Overview     | `/`                                 | Divergences, reputation leaders, consensus history, crowding and findings              |
+| Traders      | `/traders`, `/traders/:id`          | Search, sorting, follows, scores, integrity, specialists and call evidence             |
+| Consensus    | `/consensus`, `/consensus/:assetId` | Raw, Centaur smart, reputation-weighted positioning and opposing theses                |
+| Exposure     | `/exposure`                         | Theme network, position concentration, My follows and measured correlations            |
+| Proof        | `/proof`                            | Next-call cohort tests, calibration, captured baseline results and full alert outcomes |
+| Intelligence | `/reports`, `/reports/:id`          | Evidence reports and downloadable share cards                                          |
+| Methodology  | `/methodology`                      | Formula, assumptions, source coverage and statistical limits                           |
+| Integrations | `/integrations`                     | MCP, REST and agent setup                                                              |
+| Settings     | `/settings`                         | Connections, channel status, protected sync and source completeness                    |
 
 All analytic pages support `?window=1D`, `7D`, or `30D`. Browser follow preferences persist in localStorage. Telegram follow preferences are stored separately in MongoDB. Framer Motion respects reduced-motion preferences; loading, retry, empty and success states are included. Recharts draws the real consensus, score and calibration histories.
 
@@ -48,13 +48,13 @@ The built-in Twelve Data adapter, credential diagnostics and registration tools 
 Set `THEME_DATA_URL` to an HTTPS endpoint returning:
 
 ```json
-[{"assetId": 1, "theme": "Bitcoin ecosystem"}]
+[{ "assetId": 1, "theme": "Bitcoin ecosystem" }]
 ```
 
 Set `PRICE_DATA_URL` to an HTTPS endpoint returning daily closes for assets identified by **Centaur asset ID**:
 
 ```json
-[{"assetId": 1, "date": "2026-12-01", "close": 90000}]
+[{ "assetId": 1, "date": "2026-12-01", "close": 90000 }]
 ```
 
 Provide at least 91 days per asset. The correlation engine aligns exact return intervals and requires at least 30 common observations. No provider is selected automatically, and no measured correlations are invented when the feed is missing. The curated local taxonomy is in `src/lib/themes.ts`; unknown assets remain explicitly unclassified.
@@ -106,3 +106,11 @@ Deploy Next.js to Vercel with MongoDB Atlas secrets, and run the Node worker on 
 Centaur pagination has a bounded request budget. Partial selections and unavailable scopes remain labelled in coverage. Historical entry crowd reconstruction is left-censored by the retrieved event range and later source corrections. Backtests from reconstructed history are weaker evidence than the timestamped forward record. Source licensing and permission to store/republish derived data still need confirmation from Centaur before public launch.
 
 Public posts do not establish actual fills. Fixed-window returns exclude fees, funding, leverage and sizing. A reputation score is not an accuracy probability or a trade recommendation.
+
+## Deployment and release gates
+
+CROWDZERO is a Next.js full-stack application. API routes, webhooks, report-card rendering, and the REST/MCP surfaces run inside the Next.js app; MongoDB Atlas stores synchronized data and delivery records. See [deployment](docs/deployment.md) for host setup and [data permission](docs/centaur-data-permission.md) for the written Centaur approval required before public release. Public alerts are off by default. Do not run the initial sync until the permitted storage scope is confirmed.
+
+## X publishing
+
+Text posts are signed with the configured OAuth 1.0a user-context key/token pair. Card uploads use X API v2 and require an OAuth 2 user token with `media.write`; the report card is attached to the post. Publishing is gated by `PUBLISH_ALERTS=false`. To deliberately publish one stored divergence card after approval, see [X setup](docs/integration-setup.md#x).
