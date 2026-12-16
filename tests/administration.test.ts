@@ -1,0 +1,187 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAdministrationHandler } from "../src/lib/administration-handler";
+import { createAccountHandler } from "../src/lib/account-handler";
+import type { adminAccess, userAccess } from "../src/lib/user-access";
+const context = (key: string, value: string) => ({
+  params: Promise.resolve({ [key]: value }),
+});
+const request = (path: string, body?: unknown) =>
+  new Request("http://localhost:3000/api/" + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      origin: "http://localhost:3000",
+      "content-type": "application/json",
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+test("administration operations reject failed role authorization before database access", async () => {
+  const handler = createAdministrationHandler((async () => {
+    throw Error("FORBIDDEN");
+  }) as typeof adminAccess);
+  for (const section of [
+    "users",
+    "sync",
+    "alerts",
+    "publications",
+    "audit-logs",
+    "health",
+  ]) {
+    const response = await handler(
+      request("administration/" + section, {
+        userId: "victim",
+        action: "suspend",
+      }),
+      context("section", section) as { params: Promise<{ section: string }> },
+    );
+    assert.equal(response.status, 403);
+    assert.doesNotMatch(await response.text(), /password|token|secret/i);
+  }
+});
+test("user suspension and session revocation record the authenticated operator", async () => {
+  const calls: unknown[] = [];
+  const logs: Record<string, unknown>[] = [];
+  const access = (async () => ({
+    user: { id: "operator" },
+    db: {
+      collection: () => ({
+        insertOne: async (log: Record<string, unknown>) => logs.push(log),
+      }),
+    },
+    service: {
+      $context: Promise.resolve({
+        internalAdapter: {
+          findUserById: async () => ({ id: "target" }),
+          updateUser: async (...args: unknown[]) => calls.push(args),
+          deleteUserSessions: async (id: string) => calls.push(id),
+        },
+      }),
+    },
+  })) as unknown as typeof adminAccess;
+  const handler = createAdministrationHandler(access);
+  const response = await handler(
+    request("administration/users", {
+      userId: "target",
+      action: "suspend",
+      actorId: "forged",
+    }),
+    { params: Promise.resolve({ section: "users" }) },
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [["target", { suspended: true }], "target"]);
+  assert.equal(logs.length, 2);
+  assert.ok(logs.every((log) => log.actorId === "operator"));
+  assert.equal(logs[1].state, "completed");
+});
+test("account deletion requires recent sign-in and deletes only personal records", async () => {
+  const deleted: string[] = [],
+    operations: { name: string; query: unknown }[] = [];
+  let fresh = false;
+  const access = (async () => ({
+    user: { id: "alice" },
+    session: {
+      session: { createdAt: new Date(Date.now() - (fresh ? 0 : 3600000)) },
+    },
+    db: {
+      collection: (name: string) => ({
+        findOne: async () => null,
+        deleteMany: async (query: unknown) => {
+          operations.push({ name, query });
+        },
+      }),
+    },
+    service: {
+      $context: Promise.resolve({
+        internalAdapter: {
+          deleteUserSessions: async (id: string) =>
+            deleted.push("sessions:" + id),
+          deleteUser: async (id: string) => deleted.push("user:" + id),
+        },
+      }),
+    },
+  })) as unknown as typeof userAccess;
+  const handler = createAccountHandler(access);
+  const args = { params: Promise.resolve({ action: "delete" }) };
+  assert.equal(
+    (
+      await handler(
+        request("account/delete", { confirm: "DELETE MY ACCOUNT" }),
+        args,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(operations.length, 0);
+  fresh = true;
+  assert.equal(
+    (
+      await handler(
+        request("account/delete", { confirm: "DELETE MY ACCOUNT" }),
+        args,
+      )
+    ).status,
+    200,
+  );
+  assert.deepEqual(deleted, ["sessions:alice", "user:alice"]);
+  assert.ok(operations.length > 5);
+  assert.ok(
+    operations.every(
+      (op) =>
+        ![
+          "traders",
+          "positions",
+          "openPositions",
+          "alerts",
+          "assets",
+          "events",
+        ].includes(op.name),
+    ),
+  );
+  assert.ok(
+    operations.every((op) => JSON.stringify(op.query) === '{"userId":"alice"}'),
+  );
+});
+
+test("account export streams beyond ten thousand rows and excludes authentication collections", async () => {
+  const names: string[] = [];
+  const access = (async () => ({
+    user: { id: "alice", name: "Alice", email: "alice@example.com" },
+    session: { session: {} },
+    db: {
+      collection: (name: string) => {
+        names.push(name);
+        return {
+          find: (
+            query: unknown,
+            options: { projection: Record<string, number> },
+          ) => {
+            assert.deepEqual(query, { userId: "alice" });
+            assert.equal(options.projection.token, 0);
+            assert.equal(options.projection.tokenHash, 0);
+            return {
+              batchSize: () => ({
+                async *[Symbol.asyncIterator]() {
+                  if (name === "personal_following")
+                    for (let i = 0; i < 10001; i++)
+                      yield { id: String(i), userId: "alice" };
+                },
+              }),
+            };
+          },
+        };
+      },
+    },
+    service: { $context: Promise.resolve({ internalAdapter: {} }) },
+  })) as unknown as typeof userAccess;
+  const handler = createAccountHandler(access);
+  const response = await handler(request("account/export"), {
+    params: Promise.resolve({ action: "export" }),
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.personal_following.length, 10001);
+  assert.ok(!names.includes("account"));
+  assert.ok(!names.includes("session"));
+  assert.ok(!names.includes("telegramLinkTokens"));
+  assert.match(response.headers.get("cache-control") || "", /no-store/);
+});

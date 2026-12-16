@@ -256,6 +256,12 @@ async function deliverAlerts() {
     .toArray();
   let sent = 0;
   for (const a of alerts) {
+    if (
+      await db
+        .collection("alertControls")
+        .findOne({ alertId: a.id, suppressed: true })
+    )
+      continue;
     const destinations = new Set<string>();
     if (process.env.TELEGRAM_CHANNEL_ID)
       destinations.add(process.env.TELEGRAM_CHANNEL_ID);
