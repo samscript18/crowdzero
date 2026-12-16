@@ -56,12 +56,21 @@ export async function auth() {
       .collection("termsAcceptances")
       .createIndex({ userId: 1, version: 1 }, { unique: true }),
   ]);
+  instance = createAccountAuth(db);
+  return instance;
+}
+export function createAccountAuth(
+  db: import("mongodb").Db,
+  adapter?: BetterAuthOptions["database"],
+  emailTransport: typeof sendAccountEmail = sendAccountEmail,
+) {
+  let service: ReturnType<typeof betterAuth>;
   const available = authAvailability();
   const options: BetterAuthOptions = {
     appName: "CROWDZERO",
     baseURL: process.env.BETTER_AUTH_URL || process.env.APP_URL,
     secret: process.env.BETTER_AUTH_SECRET,
-    database: mongodbAdapter(db),
+    database: adapter ?? mongodbAdapter(db),
     account: {
       accountLinking: { enabled: false, disableImplicitLinking: true },
       encryptOAuthTokens: true,
@@ -81,17 +90,30 @@ export async function auth() {
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         const accounts = await (
-          await instance!.$context
+          await service.$context
         ).internalAdapter.findAccounts(user.id);
         if (hasPasswordAccount(accounts))
-          await sendAccountEmail(user.email, "Reset your password", url);
+          await emailTransport(user.email, "Reset your password", url);
       },
     },
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: false,
+      afterEmailVerification: async (user) => {
+        if (available.email)
+          await emailTransport(
+            user.email,
+            "Welcome to CROWDZERO",
+            new URL(
+              "/dashboard",
+              process.env.BETTER_AUTH_URL ||
+                process.env.APP_URL ||
+                "http://localhost:3000",
+            ).toString(),
+          );
+      },
       sendVerificationEmail: async ({ user, url }) =>
-        sendAccountEmail(user.email, "Verify your email", url),
+        emailTransport(user.email, "Verify your email", url),
     },
     socialProviders: {
       ...(available.google
@@ -117,6 +139,57 @@ export async function auth() {
         : {}),
     },
     hooks: {
+      after: createAuthMiddleware(async (ctx) => {
+        const user = ctx.context.session?.user;
+        if (
+          ctx.path !== "/change-password" ||
+          !user ||
+          ctx.context.returned instanceof APIError
+        )
+          return;
+        const id = crypto.randomUUID();
+        try {
+          await db.collection("accountSecurityEvents").updateOne(
+            { userId: user.id, id },
+            {
+              $setOnInsert: {
+                userId: user.id,
+                id,
+                type: "password-changed",
+                createdAt: new Date(),
+              },
+            },
+            { upsert: true },
+          );
+          await db.collection("personal_notifications").updateOne(
+            { userId: user.id, id },
+            {
+              $setOnInsert: {
+                userId: user.id,
+                id,
+                title: "Your password was changed",
+                kind: "security",
+                readAt: null,
+                createdAt: new Date(),
+              },
+            },
+            { upsert: true },
+          );
+          if (available.email)
+            await emailTransport(
+              user.email,
+              "Your password was changed",
+              new URL(
+                "/dashboard/settings",
+                process.env.BETTER_AUTH_URL ||
+                  process.env.APP_URL ||
+                  "http://localhost:3000",
+              ).toString(),
+            );
+        } catch {
+          console.warn("Account security notification could not be delivered");
+        }
+      }),
       before: createAuthMiddleware(async (ctx) => {
         if (
           [
@@ -180,7 +253,7 @@ export async function auth() {
         create: {
           before: async (session) => {
             const user = await (
-              await instance!.$context
+              await service.$context
             ).internalAdapter.findUserById(session.userId);
             if ((user as { suspended?: boolean } | null)?.suspended)
               return false;
@@ -192,7 +265,7 @@ export async function auth() {
           before: async (record) => {
             if (record.identifier.startsWith("reset-password:")) {
               const accounts = await (
-                await instance!.$context
+                await service.$context
               ).internalAdapter.findAccounts(record.value);
               if (!hasPasswordAccount(accounts)) return false;
             }
@@ -201,6 +274,6 @@ export async function auth() {
       },
     },
   };
-  instance = betterAuth(options);
-  return instance;
+  service = betterAuth(options);
+  return service;
 }

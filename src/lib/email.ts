@@ -28,7 +28,7 @@ export async function sendAccountEmail(
       to: [{ email: to }],
       subject: `${subject} · CROWDZERO`,
       textContent: `${subject}\n\n${url}\n\nIf you did not request this, ignore this email.`,
-      htmlContent: `<div style="font-family:Arial,sans-serif;background:#f7f8f2;padding:40px;color:#19211a"><strong>CROWDZERO</strong><h1>${escape(subject)}</h1><p>Use this secure link to continue with your account.</p><a href="${escape(url)}" style="background:#d8ff62;padding:14px;color:#19211a">${escape(subject)}</a><p>If you did not request this, ignore this email.</p></div>`,
+      htmlContent: `<div style="font-family:Arial,sans-serif;background:#f7f8f2;padding:40px;color:#19211a"><strong>CROWDZERO</strong><h1>${escape(subject)}</h1><p>Open CROWDZERO to review this request or update.</p><a href="${escape(url)}" style="background:#d8ff62;padding:14px;color:#19211a">${escape(subject)}</a><p>If you did not request this, ignore this email.</p></div>`,
     }),
     signal: AbortSignal.timeout(10000),
   });
