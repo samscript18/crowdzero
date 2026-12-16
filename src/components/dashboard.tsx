@@ -249,7 +249,9 @@ function ConsensusTable({
           {rows.map((c) => (
             <tr key={c.assetId}>
               <td>
-                <Link href={`/consensus/${c.assetId}?window=${a.window}`}>
+                <Link
+                  href={`/dashboard/consensus/${c.assetId}?window=${a.window}`}
+                >
                   <AssetName
                     asset={a.raw.assets.find((x) => x.id === c.assetId)}
                   />
@@ -304,7 +306,7 @@ function Leaders({ a, limit = 5 }: { a: Analysis; limit?: number }) {
         return (
           <Link
             className="leader-row"
-            href={`/traders/${t.id}?window=${a.window}`}
+            href={`/dashboard/traders/${t.id}?window=${a.window}`}
             key={t.id}
           >
             <span className="rank">{String(i + 1).padStart(2, "0")}</span>
@@ -329,7 +331,10 @@ function Leaders({ a, limit = 5 }: { a: Analysis; limit?: number }) {
 }
 function FindingRow({ f }: { f: Finding }) {
   return (
-    <Link href={`/reports/${encodeURIComponent(f.id)}`} className="finding">
+    <Link
+      href={`/dashboard/reports/${encodeURIComponent(f.id)}`}
+      className="finding"
+    >
       <span className="finding-icon">
         {f.kind === "crowding" ? <Layers3 size={14} /> : <Zap size={14} />}
       </span>
@@ -553,7 +558,7 @@ export default function Dashboard({
             title="Where conviction diverges"
             subtitle="Raw versus reputation-weighted long share"
             action={
-              <Link className="text-link" href="/consensus">
+              <Link className="text-link" href="/dashboard/consensus">
                 Explore consensus <ArrowUpRight size={12} />
               </Link>
             }
@@ -564,7 +569,7 @@ export default function Dashboard({
             title="The reputation leaders"
             subtitle="Skill backed by scored calls"
             action={
-              <Link className="text-link" href="/traders">
+              <Link className="text-link" href="/dashboard/traders">
                 <ArrowUpRight size={14} />
               </Link>
             }
@@ -601,7 +606,7 @@ export default function Dashboard({
             title="The risk beneath the tickers"
             subtitle="Theme concentration · Share of open position counts"
             action={
-              <Link href="/exposure" className="text-link">
+              <Link href="/dashboard/exposure" className="text-link">
                 <ArrowUpRight size={14} />
               </Link>
             }
@@ -636,7 +641,7 @@ export default function Dashboard({
           title="On the intelligence desk"
           subtitle="Evidence worth your attention. Analysis to investigate."
           action={
-            <Link className="text-link" href="/reports">
+            <Link className="text-link" href="/dashboard/reports">
               All intelligence <ArrowRight size={12} />
             </Link>
           }
@@ -661,7 +666,7 @@ export default function Dashboard({
             title="Trader not found"
             text="Return to the leaderboard to select a tracked trader."
             action={
-              <Link className="button" href="/traders">
+              <Link className="button" href="/dashboard/traders">
                 View traders
               </Link>
             }
@@ -892,7 +897,10 @@ export default function Dashboard({
                 .slice(0, 15)
                 .map((p) => (
                   <div className="leader-row" key={p.id}>
-                    <Link className="grow" href={`/consensus/${p.assetId}`}>
+                    <Link
+                      className="grow"
+                      href={`/dashboard/consensus/${p.assetId}`}
+                    >
                       <AssetName asset={asset(p.assetId)} />
                     </Link>
                     <span
@@ -1005,7 +1013,7 @@ export default function Dashboard({
                       <td>
                         <Link
                           className="trader-cell"
-                          href={`/traders/${t.id}?window=${a.window}`}
+                          href={`/dashboard/traders/${t.id}?window=${a.window}`}
                         >
                           <span className="trader-avatar">
                             {initials(t.name)}
@@ -1065,7 +1073,7 @@ export default function Dashboard({
           <Empty
             title="No open consensus for this asset"
             action={
-              <Link className="button" href="/consensus">
+              <Link className="button" href="/dashboard/consensus">
                 All assets
               </Link>
             }
@@ -1188,7 +1196,7 @@ export default function Dashboard({
                     .map((p) => (
                       <tr key={p.id}>
                         <td>
-                          <Link href={`/traders/${p.traderId}`}>
+                          <Link href={`/dashboard/traders/${p.traderId}`}>
                             {trader(p.traderId)?.name ??
                               `Trader #${p.traderId}`}
                           </Link>
@@ -1394,7 +1402,7 @@ export default function Dashboard({
               title="Price history is not connected"
               text="Configure PRICE_DATA_URL with daily closing prices to calculate real correlations. Theme labels alone do not establish measured correlation."
               action={
-                <Link className="button" href="/settings">
+                <Link className="button" href="/dashboard/settings">
                   View connections <ArrowRight size={12} />
                 </Link>
               }
@@ -1420,7 +1428,7 @@ export default function Dashboard({
               q.delete("theme");
               if (e.target.value) q.set("assetId", e.target.value);
               else q.delete("assetId");
-              router.push(`/proof?${q.toString()}`);
+              router.push(`/dashboard/proof?${q.toString()}`);
             }}
           >
             <option value="">All assets</option>
@@ -1441,7 +1449,7 @@ export default function Dashboard({
               q.delete("assetId");
               if (e.target.value) q.set("theme", e.target.value);
               else q.delete("theme");
-              router.push(`/proof?${q.toString()}`);
+              router.push(`/dashboard/proof?${q.toString()}`);
             }}
           >
             <option value="">All themes</option>
@@ -1540,7 +1548,7 @@ export default function Dashboard({
                   <Check size={13} className="lime" />
                 </div>
               ))}
-              <Link className="text-link" href="/methodology">
+              <Link className="text-link" href="/dashboard/methodology">
                 Read the full method <ArrowRight size={12} />
               </Link>
             </div>
@@ -1569,7 +1577,9 @@ export default function Dashboard({
                       <tr key={f.id}>
                         <td>{date(f.loggedAt)}</td>
                         <td>
-                          <Link href={`/reports/${encodeURIComponent(f.id)}`}>
+                          <Link
+                            href={`/dashboard/reports/${encodeURIComponent(f.id)}`}
+                          >
                             {f.title}
                           </Link>
                         </td>
@@ -1619,7 +1629,7 @@ export default function Dashboard({
           <Empty
             title="Report not found"
             action={
-              <Link className="button" href="/reports">
+              <Link className="button" href="/dashboard/reports">
                 All reports
               </Link>
             }
@@ -1687,7 +1697,11 @@ export default function Dashboard({
                     archived?.traders.find((t) => t.id === id) ?? trader(id),
                   r = archived?.traders.find((t) => t.id === id) ?? rep(id);
                 return (
-                  <Link className="leader-row" href={`/traders/${id}`} key={id}>
+                  <Link
+                    className="leader-row"
+                    href={`/dashboard/traders/${id}`}
+                    key={id}
+                  >
                     <span className="trader-avatar">
                       {initials(t?.name ?? "?")}
                     </span>
@@ -1722,7 +1736,7 @@ export default function Dashboard({
                     {record.interval?.map((x) => fmt(x, 1)).join("–")}%.
                     Overlapping signals are not independent.
                   </p>
-                  <Link href="/proof" className="text-link">
+                  <Link href="/dashboard/proof" className="text-link">
                     Inspect the complete track record <ArrowRight size={12} />
                   </Link>
                 </>
@@ -1824,7 +1838,7 @@ export default function Dashboard({
               >
                 <Link
                   className="panel report-card"
-                  href={`/reports/${encodeURIComponent(f.id)}`}
+                  href={`/dashboard/reports/${encodeURIComponent(f.id)}`}
                 >
                   <span className="badge">{f.kind.toUpperCase()}</span>
                   <h2>{f.title}</h2>
@@ -2135,7 +2149,7 @@ export default function Dashboard({
             {nav.map((n) => (
               <Link
                 key={n.id}
-                href={n.id === "overview" ? "/" : `/${n.id}`}
+                href={n.id === "overview" ? "/dashboard" : `/dashboard/${n.id}`}
                 className={page === n.id ? "active" : ""}
                 aria-current={page === n.id ? "page" : undefined}
               >
@@ -2149,7 +2163,7 @@ export default function Dashboard({
             <nav className="nav" aria-label="Tools">
               <Link
                 className={page === "integrations" ? "active" : ""}
-                href="/integrations"
+                href="/dashboard/integrations"
               >
                 <Code2 size={16} />
                 <span>For agents & builders</span>
@@ -2157,7 +2171,7 @@ export default function Dashboard({
               </Link>
               <Link
                 className={page === "settings" ? "active" : ""}
-                href="/settings"
+                href="/dashboard/settings"
               >
                 <Settings size={16} />
                 <span>Workspace settings</span>
@@ -2217,7 +2231,7 @@ export default function Dashboard({
                 {hasData ? "CONNECTED" : "AWAITING DATA"}
               </span>
               <Link
-                href="/settings"
+                href="/dashboard/settings"
                 aria-label="Workspace settings"
                 className="avatar-self"
               >
@@ -2287,7 +2301,7 @@ export default function Dashboard({
                   Your workspace is ready. Run the first sync to bring in live
                   Centaur evidence.
                 </span>
-                <Link href="/settings">View setup</Link>
+                <Link href="/dashboard/settings">View setup</Link>
               </div>
             ) : (
               <div className="status-strip">
@@ -2303,7 +2317,7 @@ export default function Dashboard({
                   })}{" "}
                   UTC · {a.window} evaluation horizon
                 </span>
-                <Link href="/methodology">Read the method</Link>
+                <Link href="/dashboard/methodology">Read the method</Link>
               </div>
             )}
             {hasData &&
@@ -2318,7 +2332,7 @@ export default function Dashboard({
                     Source history or current positioning is incomplete. Scores
                     and consensus describe the retrieved sample.
                   </span>
-                  <Link href="/settings">Inspect coverage</Link>
+                  <Link href="/dashboard/settings">Inspect coverage</Link>
                 </div>
               )}
             {search && !["traders", "consensus", "reports"].includes(page) && (
@@ -2331,7 +2345,7 @@ export default function Dashboard({
                       <Link
                         className="button small"
                         key={t.id}
-                        href={`/traders/${t.id}`}
+                        href={`/dashboard/traders/${t.id}`}
                       >
                         {t.name} <ArrowUpRight size={11} />
                       </Link>
@@ -2347,7 +2361,7 @@ export default function Dashboard({
                       <Link
                         className="button small"
                         key={x.id}
-                        href={`/consensus/${x.id}`}
+                        href={`/dashboard/consensus/${x.id}`}
                       >
                         {x.symbol} <ArrowUpRight size={11} />
                       </Link>
@@ -2369,7 +2383,7 @@ export default function Dashboard({
               </span>
               <span>
                 Public calls ≠ verified execution.{" "}
-                <Link href="/methodology">
+                <Link href="/dashboard/methodology">
                   Know the limits <ArrowUpRight size={9} />
                 </Link>
               </span>
