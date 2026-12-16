@@ -22,6 +22,15 @@ test("all product surfaces load without browser exceptions", async ({
   }
   expect(errors).toEqual([]);
   await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("crowdzero:theme", "dark"));
+  await page.reload();
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.goto("/");
   await expect(page.locator("main.content > div").last()).toHaveCSS(
     "opacity",
     "1",

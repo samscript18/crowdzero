@@ -29,11 +29,13 @@ import {
   Layers3,
   LayoutDashboard,
   Menu,
+  Moon,
   Network,
   Radio,
   RefreshCw,
   Search,
   Settings,
+  Sun,
   ShieldCheck,
   Sparkles,
   Target,
@@ -355,6 +357,8 @@ export default function Dashboard({
     query = useSearchParams(),
     reduced = useReducedMotion();
   const [mobile, setMobile] = useState(false),
+    [theme, setTheme] = useState<"dark" | "light">("dark"),
+    [themeReady, setThemeReady] = useState(false),
     [search, setSearch] = useState(""),
     [follows, setFollows] = useState<number[]>([]),
     [toast, setToast] = useState<{ text: string; error?: boolean } | null>(
@@ -371,6 +375,24 @@ export default function Dashboard({
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
+  useEffect(() => {
+    const saved = localStorage.getItem("crowdzero:theme");
+    const preferred =
+      saved === "light" || saved === "dark"
+        ? saved
+        : window.matchMedia("(prefers-color-scheme: light)").matches
+          ? "light"
+          : "dark";
+    setTheme(preferred);
+    document.documentElement.dataset.theme = preferred;
+    setThemeReady(true);
+  }, []);
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("crowdzero:theme", next);
+  };
   useEffect(() => {
     try {
       const saved = JSON.parse(
@@ -2170,6 +2192,16 @@ export default function Dashboard({
               <b>{names[page]}</b>
             </div>
             <div className="topbar-right">
+              <button
+                className="theme-toggle"
+                onClick={toggleTheme}
+                disabled={!themeReady}
+                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              >
+                {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+                <span>{theme === "dark" ? "Light" : "Dark"}</span>
+              </button>
               <div className="search">
                 <Search size={13} />
                 <input

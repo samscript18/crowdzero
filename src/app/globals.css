@@ -12,8 +12,22 @@
   --muted: #95a298;
   --red: #f39c94;
   --green: #a6d9ab;
-  --font-sans: Arial, Helvetica, sans-serif;
+  --font-sans:
+    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
   color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f4f6f1;
+  --panel: #ffffff;
+  --panel2: #edf1e9;
+  --line: #dce3d8;
+  --lime: #557b18;
+  --ivory: #19211a;
+  --muted: #667267;
+  --red: #b3443d;
+  --green: #347a45;
+  color-scheme: light;
 }
 * {
   box-sizing: border-box;
@@ -22,9 +36,84 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ivory);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+}
+:root[data-theme="light"] body,
+:root[data-theme="light"] .sidebar,
+:root[data-theme="light"] .topbar,
+:root[data-theme="light"] .panel,
+:root[data-theme="light"] .stat,
+:root[data-theme="light"] .report-card,
+:root[data-theme="light"] .finding,
+:root[data-theme="light"] .empty,
+:root[data-theme="light"] .search,
+:root[data-theme="light"] .input,
+:root[data-theme="light"] .select,
+:root[data-theme="light"] .reading,
+:root[data-theme="light"] .follow-chip,
+:root[data-theme="light"] .setup-step,
+:root[data-theme="light"] .code-block {
+  background-color: var(--panel);
+  color: var(--ivory);
+}
+:root[data-theme="light"] .sidebar {
+  background: #edf1e9;
+}
+:root[data-theme="light"] .topbar {
+  background: #f8faf6ed;
+}
+:root[data-theme="light"] .nav a {
+  color: #59665a;
+}
+:root[data-theme="light"] .nav a:hover {
+  background: #e4eadf;
+  color: var(--ivory);
+}
+:root[data-theme="light"] .nav a.active {
+  background: #e5edda;
+  color: #456713;
+}
+:root[data-theme="light"] .nav .mini,
+:root[data-theme="light"] .badge {
+  background: #e8efd9;
+  color: #456713;
+}
+:root[data-theme="light"] .badge.neutral {
+  background: #eef1ec;
+  color: #69746a;
+}
+:root[data-theme="light"] .button.primary {
+  background: #557b18;
+  color: white;
+}
+:root[data-theme="light"] .button.ghost,
+:root[data-theme="light"] .windows a {
+  background: #edf1e9;
+  color: var(--ivory);
+}
+:root[data-theme="light"] .windows a.active {
+  background: #dfe9d1;
+  color: #456713;
+}
+:root[data-theme="light"] .avatar-self {
+  background: #e5edda;
+  color: #456713;
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px 10px;
+  background: var(--panel);
+  color: var(--ivory);
+  font-size: 11px;
+}
+.theme-toggle:hover {
+  border-color: var(--lime);
 }
 a {
   color: inherit;
