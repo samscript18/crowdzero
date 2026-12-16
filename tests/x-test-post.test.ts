@@ -8,7 +8,7 @@ import type { publishXAlertForOperator } from "../src/lib/integrations";
 function fixture() {
   const logs: Record<string, unknown>[] = [];
   const calls: unknown[] = [];
-  let fail = false;
+  let fail: string | false = false;
   const alerts = ["available", "sent", "uncertain", "suppressed"].map((id) => ({
     id,
     kind: "divergence",
@@ -40,7 +40,7 @@ function fixture() {
   })) as unknown as typeof adminAccess;
   const publish = (async (id, confirmation) => {
     calls.push({ id, confirmation });
-    if (fail) throw Error("private-provider-secret");
+    if (fail) throw Error(fail);
     return { status: "sent", postId: "1234567890" };
   }) as typeof publishXAlertForOperator;
   const handler = createAdministrationHandler(
@@ -51,8 +51,8 @@ function fixture() {
   return {
     logs,
     calls,
-    fail: () => {
-      fail = true;
+    fail: (reason = "private-provider-secret") => {
+      fail = reason;
     },
     call: (body?: unknown, origin = "http://localhost:3000") =>
       handler(
@@ -142,4 +142,20 @@ test("uncertain test publication does not retry and never exposes provider secre
   assert.equal(f.calls.length, 1);
   assert.doesNotMatch(await response.text(), /private-provider-secret/);
   assert.equal(f.logs.at(-1)?.state, "failed-or-unverified");
+});
+
+test("test publication shows a recognized failure reason and records it in the audit log", async () => {
+  const f = fixture();
+  f.fail("X media upload failed (403)");
+  const response = await f.call({
+    alertId: "available",
+    confirm: "PUBLISH_ONE_X_POST",
+  });
+  assert.equal(response.status, 503);
+  assert.match(
+    (await response.json()).error,
+    /X image upload failed.*403.*permissions/,
+  );
+  assert.match(String(f.logs.at(-1)?.reason), /X image upload failed/);
+  assert.equal(f.calls.length, 1);
 });

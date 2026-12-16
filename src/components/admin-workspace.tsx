@@ -201,6 +201,29 @@ export function AdminWorkspace({ section }: { section: string }) {
             ) : (
               <AdminFields value={row} />
             )}
+            {section === "publications" &&
+              Array.isArray(row.deliveries) &&
+              row.deliveries
+                .filter((delivery) => delivery.destination === "x")
+                .map((delivery) => (
+                  <div className="notice" key="x-delivery">
+                    <strong>
+                      X delivery: {String(delivery.status).replaceAll("_", " ")}
+                    </strong>
+                    {delivery.reason && <p>{String(delivery.reason)}</p>}
+                    {delivery.postId &&
+                      /^\d+$/.test(String(delivery.postId)) && (
+                        <a
+                          className="text-link"
+                          href={`https://x.com/i/status/${delivery.postId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          View published post on X
+                        </a>
+                      )}
+                  </div>
+                ))}
             {["alerts", "publications"].includes(section) && (
               <div className="public-actions">
                 {["retry"].map((operation) => (

@@ -183,6 +183,14 @@ export function XTestPost() {
       {message && (
         <p role="status" className="status-strip">
           {message}
+          {attempted.current && !postUrl && (
+            <>
+              {" "}
+              <a className="text-link" href="/admin/publications">
+                Refresh publishing records
+              </a>
+            </>
+          )}
         </p>
       )}
     </section>

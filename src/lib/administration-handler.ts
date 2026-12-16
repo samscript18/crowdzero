@@ -8,6 +8,7 @@ import { readAlerts } from "@/lib/store";
 import { authAvailability } from "@/lib/auth";
 import { adminAccess, sameOrigin } from "@/lib/user-access";
 import { connectionStatus } from "@/lib/connection-status";
+import { xPublishingFailure } from "./x-publishing-diagnostics";
 import { publishXAlertForOperator, xAlertText } from "./integrations";
 export function createAdministrationHandler(
   access: typeof adminAccess = adminAccess,
@@ -82,18 +83,22 @@ export function createAdministrationHandler(
               },
               { headers },
             );
-          } catch {
+          } catch (error) {
+            const saved = (await loadAlerts()).find(
+              (item) => item.id === alert.id,
+            )?.deliveries?.x;
+            const reason = xPublishingFailure(saved?.error || error);
             await db.collection("adminAuditLogs").insertOne({
               actorId: user.id,
               action: "x-test-post",
               alertId: alert.id,
               state: "failed-or-unverified",
+              reason,
               createdAt: new Date(),
             });
             return Response.json(
               {
-                error:
-                  "X did not confirm a new post. Check the publishing records before retrying; a pending or uncertain delivery must not be sent again.",
+                error: reason,
               },
               { status: 503, headers },
             );
@@ -395,7 +400,9 @@ export function createAdministrationHandler(
         );
       }
       if (["alerts", "publications"].includes(section)) {
-        const alerts = (await loadAlerts()).slice(-100).reverse();
+        const alerts = (await loadAlerts())
+          .sort((a, b) => Date.parse(b.loggedAt) - Date.parse(a.loggedAt))
+          .slice(0, 100);
         const controls = await db
           .collection("alertControls")
           .find({})
@@ -425,6 +432,10 @@ export function createAdministrationHandler(
                         status: d.status,
                         at: d.at,
                         postId: destination === "x" ? d.postId : undefined,
+                        reason:
+                          destination === "x" && d.error
+                            ? xPublishingFailure(d.error)
+                            : undefined,
                       }),
                     ),
                   },
