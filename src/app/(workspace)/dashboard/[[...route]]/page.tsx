@@ -117,11 +117,9 @@ async function Page({
       await userAccess(page === "account");
     } catch (error) {
       const reason =
-        error instanceof Error && error.message === "TERMS_REQUIRED"
-          ? "terms"
-          : error instanceof Error && error.message === "UNAUTHORIZED"
-            ? "guest"
-            : "unavailable";
+        error instanceof Error && error.message === "UNAUTHORIZED"
+          ? "guest"
+          : "unavailable";
       return (
         <WorkspaceAccessPrompt
           page={page}

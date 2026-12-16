@@ -11,6 +11,7 @@ export type XProfile = {
   name: string;
   image?: string;
   email?: string;
+  signupTermsAccepted?: boolean;
 };
 export const xCallbackScope = new AsyncLocalStorage<{ identity?: XProfile }>();
 const hash = (value: string) =>
@@ -28,6 +29,8 @@ function cookie(token: string, maxAge = 600) {
   return `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${origin().protocol === "https:" ? "; Secure" : ""}`;
 }
 export async function issueXOnboarding(db: Db, profile: XProfile) {
+  if (profile.signupTermsAccepted !== true)
+    throw Error("Signup acceptance is required");
   if (!/^\d+$/.test(profile.id)) throw Error("Invalid X identity");
   const token = randomBytes(32).toString("hex");
   const collection = db.collection("xOnboarding");
@@ -41,6 +44,7 @@ export async function issueXOnboarding(db: Db, profile: XProfile) {
     image: profile.image,
     expiresAt: new Date(Date.now() + lifetime),
     attempts: 0,
+    signupTermsAccepted: profile.signupTermsAccepted === true,
   });
   return new Response(null, {
     status: 303,
@@ -182,6 +186,19 @@ export function createXOnboardingHandler(
           { providerId: "twitter", accountId: pending.accountId },
         );
         userId = created.user.id;
+        if (pending.signupTermsAccepted === true)
+          await db.collection("termsAcceptances").updateOne(
+            { userId, version: "2026-12-16" },
+            {
+              $setOnInsert: {
+                userId,
+                version: "2026-12-16",
+                documents: ["terms", "privacy"],
+                acceptedAt: new Date(),
+              },
+            },
+            { upsert: true },
+          );
         await claims.updateOne(
           { accountId: pending.accountId },
           { $set: { userId, completedAt: new Date() } },

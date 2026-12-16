@@ -8,7 +8,6 @@ import {
   workspaceTitles,
   personalDescriptions,
 } from "@/lib/workspace-navigation";
-import { safeAccountRedirect } from "@/lib/auth-policy";
 import { AccountSettings } from "./account-settings";
 type Row = {
   id: string;
@@ -35,18 +34,17 @@ export function PersonalWorkspace({ page }: { page: string }) {
       account: "profile",
     } as Record<string, string>
   )[page];
-  const { search, refreshNotifications, refreshIdentity } = useWorkspace();
+  const { search, refreshNotifications } = useWorkspace();
   const router = useRouter(),
     pathname = usePathname(),
     query = useSearchParams();
   const [phase, setPhase] = useState<
-    "loading" | "ready" | "error" | "restricted" | "terms"
+    "loading" | "ready" | "error" | "restricted"
   >("loading");
   const [rows, setRows] = useState<Row[]>([]),
     [message, setMessage] = useState("Loading…"),
     [data, setData] = useState<Record<string, unknown>>({}),
-    [pending, setPending] = useState(false),
-    [terms, setTerms] = useState(false);
+    [pending, setPending] = useState(false);
   async function load() {
     try {
       const r = await fetch("/api/user/" + resource);
@@ -56,14 +54,6 @@ export function PersonalWorkspace({ page }: { page: string }) {
             encodeURIComponent(
               pathname + (query.size ? "?" + query.toString() : ""),
             ),
-        );
-        return;
-      }
-      if (r.status === 409) {
-        setPhase("terms");
-        setTerms(true);
-        setMessage(
-          "Accept the current documents to activate personal features.",
         );
         return;
       }
@@ -79,7 +69,6 @@ export function PersonalWorkspace({ page }: { page: string }) {
       if (!r.ok) throw Error();
       const result = await r.json();
       setPhase("ready");
-      if (resource === "profile") setTerms(result.termsAccepted === false);
       setData(resource === "preferences" ? result.rows?.[0] || {} : result);
       setRows(result.rows || []);
       setMessage(
@@ -115,16 +104,6 @@ export function PersonalWorkspace({ page }: { page: string }) {
       });
       if (!r.ok) throw Error();
       setMessage("Saved.");
-      if (target === "terms") {
-        setTerms(false);
-        await refreshIdentity();
-        const next = query.get("next");
-        if (next) {
-          router.replace(safeAccountRedirect(next));
-          router.refresh();
-          return;
-        }
-      }
       if (resource === "notifications") await refreshNotifications();
       await load();
     } catch {
@@ -192,24 +171,6 @@ export function PersonalWorkspace({ page }: { page: string }) {
             }
           />
         </Panel>
-      ) : terms ? (
-        <form
-          className="workspace-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void mutate({ accept: true }, "POST", "terms");
-          }}
-        >
-          <label>
-            <input type="checkbox" required />I accept the{" "}
-            <Link href="/terms-of-service">Terms</Link> and acknowledge the{" "}
-            <Link href="/privacy-policy">Privacy Policy</Link> (16 December
-            2026).
-          </label>
-          <button disabled={pending} className="button primary">
-            Activate personal features
-          </button>
-        </form>
       ) : (
         <>
           {page === "account" && <AccountSettings profile={data} />}

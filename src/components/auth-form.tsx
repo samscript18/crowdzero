@@ -11,7 +11,8 @@ export function AuthForm({
 }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
-    [visible, setVisible] = useState(false);
+    [visible, setVisible] = useState(false),
+    [accepted, setAccepted] = useState(false);
   useEffect(() => {
     if (
       mode === "login" &&
@@ -38,6 +39,7 @@ export function AuthForm({
     );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (signup && !accepted) return;
     setBusy(true);
     setMessage("");
     const form = new FormData(e.currentTarget);
@@ -61,7 +63,7 @@ export function AuthForm({
           password: form.get("password"),
           newPassword: form.get("password"),
           name: form.get("name"),
-          termsAccepted: form.get("terms") === "on",
+          termsAccepted: signup && accepted,
           token,
           callbackURL: destination,
           redirectTo: "/reset-password",
@@ -87,6 +89,7 @@ export function AuthForm({
     }
   }
   async function social(provider: string) {
+    if (signup && !accepted) return;
     sessionStorage.setItem("crowdzero:auth-next", destination);
     setBusy(true);
     setMessage("");
@@ -96,9 +99,10 @@ export function AuthForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider,
+          requestSignUp: signup,
+          termsAccepted: signup && accepted,
           callbackURL: destination,
-          newUserCallbackURL:
-            "/dashboard/account?next=" + encodeURIComponent(destination),
+          newUserCallbackURL: destination,
           errorCallbackURL: "/auth/error",
         }),
       });
@@ -112,18 +116,31 @@ export function AuthForm({
   }
   return (
     <div>
+      {signup && (
+        <label className="signup-consent">
+          <input
+            type="checkbox"
+            checked={accepted}
+            onChange={(e) => setAccepted(e.target.checked)}
+          />
+          <span>
+            I accept the <Link href="/terms-of-service">Terms</Link> and
+            acknowledge the <Link href="/privacy-policy">Privacy Policy</Link>.
+          </span>
+        </label>
+      )}
       {["login", "signup"].includes(mode) && (
         <div className="public-actions">
           <button
             className="public-button"
-            disabled={busy || !available.google}
+            disabled={busy || !available.google || (signup && !accepted)}
             onClick={() => social("google")}
           >
             Continue with Google{!available.google ? " (unavailable)" : ""}
           </button>
           <button
             className="public-button"
-            disabled={busy || !available.twitter}
+            disabled={busy || !available.twitter || (signup && !accepted)}
             onClick={() => social("twitter")}
           >
             Continue with X{!available.twitter ? " (unavailable)" : ""}
@@ -168,14 +185,10 @@ export function AuthForm({
               </button>
             </label>
           )}
-          {signup && (
-            <label>
-              <input type="checkbox" name="terms" required /> I accept the{" "}
-              <Link href="/terms-of-service">Terms</Link> and acknowledge the{" "}
-              <Link href="/privacy-policy">Privacy Policy</Link>.
-            </label>
-          )}
-          <button className="public-button" disabled={busy || !available.email}>
+          <button
+            className="public-button"
+            disabled={busy || !available.email || (signup && !accepted)}
+          >
             {busy
               ? "Please wait…"
               : mode === "login"

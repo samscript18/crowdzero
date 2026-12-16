@@ -11,7 +11,7 @@ export function WorkspaceAccessPrompt({
 }: {
   page: string;
   destination: string;
-  reason: "guest" | "terms" | "unavailable";
+  reason: "guest" | "unavailable";
 }) {
   const next = safeAccountRedirect(destination);
   return (
@@ -28,16 +28,12 @@ export function WorkspaceAccessPrompt({
           <h2>
             {reason === "guest"
               ? "Sign in to your personal workspace"
-              : reason === "terms"
-                ? "Complete your account setup"
-                : "Account data is temporarily unavailable"}
+              : "Account data is temporarily unavailable"}
           </h2>
           <p>
             {reason === "guest"
               ? "Your follows, watchlists, saved reports and notifications are private. Sign in to continue here."
-              : reason === "terms"
-                ? "Accept the current Terms of Service and acknowledge the Privacy Policy in account settings before using personal intelligence."
-                : "Your account could not be verified for this request. Retry when the account connection is available; no private data has been shown."}
+              : "Your account could not be verified for this request. Retry when the account connection is available; no private data has been shown."}
           </p>
           <div className="workspace-actions">
             {reason === "guest" ? (
@@ -55,13 +51,6 @@ export function WorkspaceAccessPrompt({
                   Sign Up
                 </Link>
               </>
-            ) : reason === "terms" ? (
-              <Link
-                className="button primary"
-                href={"/dashboard/settings?next=" + encodeURIComponent(next)}
-              >
-                Complete account setup
-              </Link>
             ) : (
               <Link className="button" href={next}>
                 Retry account connection

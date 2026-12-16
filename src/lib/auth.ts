@@ -2,7 +2,12 @@ import { xCallbackScope, issueXOnboarding } from "./x-onboarding";
 import { xProfile, hasPasswordAccount } from "./auth-policy";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  addOAuthServerContext,
+  getOAuthState,
+} from "better-auth/api";
 import { database } from "./store";
 import { sendAccountEmail } from "./email";
 
@@ -121,6 +126,7 @@ export function createAccountAuth(
       ...(available.google
         ? {
             google: {
+              disableImplicitSignUp: true,
               clientId: process.env.GOOGLE_CLIENT_ID!,
               clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
             },
@@ -129,6 +135,7 @@ export function createAccountAuth(
       ...(available.twitter
         ? {
             twitter: {
+              disableImplicitSignUp: true,
               clientId: process.env.X_AUTH_CLIENT_ID!,
               clientSecret: process.env.X_AUTH_CLIENT_SECRET!,
               disableDefaultScope: true,
@@ -173,7 +180,13 @@ export function createAccountAuth(
                 }
                 if (!profile.email) {
                   const scope = xCallbackScope.getStore();
-                  if (scope) scope.identity = profile;
+                  const state = await getOAuthState();
+                  if (
+                    scope &&
+                    state?.requestSignUp &&
+                    state.serverContext?.signupTermsAccepted === true
+                  )
+                    scope.identity = { ...profile, signupTermsAccepted: true };
                   return null;
                 }
                 return {
@@ -257,6 +270,16 @@ export function createAccountAuth(
           throw new APIError("FORBIDDEN", {
             message: "Account method cannot be changed",
           });
+        if (
+          ctx.path === "/sign-in/social" &&
+          ctx.body?.requestSignUp === true
+        ) {
+          if (ctx.body?.termsAccepted !== true)
+            throw new APIError("BAD_REQUEST", {
+              message: "Accept the signup terms before continuing",
+            });
+          await addOAuthServerContext({ signupTermsAccepted: true });
+        }
         if (ctx.path === "/sign-up/email" && ctx.body?.termsAccepted !== true)
           throw new APIError("BAD_REQUEST", {
             message: "Terms acceptance is required",
@@ -285,9 +308,15 @@ export function createAccountAuth(
       user: {
         create: {
           after: async (user, ctx) => {
+            const state =
+              ctx?.path?.startsWith("/callback/") ||
+              ctx?.path === "/sign-in/social"
+                ? await getOAuthState()
+                : null;
             if (
-              ctx?.path === "/sign-up/email" &&
-              ctx.body?.termsAccepted === true
+              (ctx?.path === "/sign-up/email" &&
+                ctx.body?.termsAccepted === true) ||
+              state?.serverContext?.signupTermsAccepted === true
             )
               await db.collection("termsAcceptances").updateOne(
                 { userId: user.id, version: "2026-12-16" },
@@ -344,6 +373,8 @@ export function createAccountAuth(
           identity &&
           new URL(request.url).pathname === "/api/auth/callback/twitter"
         ) {
+          // The provider profile runs after Better Auth validates OAuth state.
+          if (!identity.signupTermsAccepted) return response;
           const redirect = await issueXOnboarding(db, identity);
           for (const cookie of response.headers.getSetCookie())
             redirect.headers.append("set-cookie", cookie);

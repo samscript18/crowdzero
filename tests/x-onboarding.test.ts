@@ -32,7 +32,11 @@ test("email-less X onboarding binds browser and immutable identity, verifies own
       },
     );
     const begin = async (id = "1234") => {
-      const response = await issueXOnboarding(db, { id, name: "X identity" });
+      const response = await issueXOnboarding(db, {
+        id,
+        name: "X identity",
+        signupTermsAccepted: true,
+      });
       return response.headers.get("set-cookie")!.split(";")[0];
     };
     const submit = (cookie: string, email = "real@example.com") =>
@@ -70,6 +74,7 @@ test("email-less X onboarding binds browser and immutable identity, verifies own
     );
     assert.equal(result.status, 303);
     assert.equal(store.user.length, 1);
+    assert.equal(tables.get("termsAcceptances")?.[0].userId, store.user[0].id);
     assert.equal(store.user[0].email, "real@example.com");
     assert.equal(store.user[0].emailVerified, true);
     assert.equal(store.user[0].role, "USER");

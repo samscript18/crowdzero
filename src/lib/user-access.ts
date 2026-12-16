@@ -2,7 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { headers } from "next/headers";
 import { auth } from "./auth";
 import { database } from "./store";
-export async function userAccess(allowPending = false) {
+export async function userAccess(_allowPending = false) {
   const requestHeaders = await headers();
   if (!getSessionCookie(new Headers(requestHeaders)))
     throw Error("UNAUTHORIZED");
@@ -19,13 +19,6 @@ export async function userAccess(allowPending = false) {
     throw new Error("UNAUTHORIZED");
   const db = await database();
   if (!db) throw new Error("UNAVAILABLE");
-  if (
-    !allowPending &&
-    !(await db
-      .collection("termsAcceptances")
-      .findOne({ userId: user.id, version: "2026-12-16" }))
-  )
-    throw new Error("TERMS_REQUIRED");
   return { user, session, db, service };
 }
 export async function adminAccess() {

@@ -1895,3 +1895,22 @@ tbody tr:hover {
     padding: 16px;
   }
 }
+.signup-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 24px 0;
+  max-width: 540px;
+  line-height: 1.6;
+}
+.signup-consent input {
+  margin-top: 5px;
+  accent-color: #557b18;
+}
+.signup-consent a {
+  text-decoration: underline;
+}
+.public-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

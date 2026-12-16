@@ -237,3 +237,48 @@ test("authenticated personal routes, account identity, unread count and logout s
     await client.close();
   }
 });
+
+test("signup acceptance gates email and provider signup and stays outside the workspace", async ({
+  page,
+}) => {
+  await page.goto("/signup");
+  const consent = page.getByRole("checkbox");
+  for (const name of [
+    "Continue with Google",
+    "Continue with X",
+    "Create account",
+  ]) {
+    await expect(
+      page.getByRole("button", { name, exact: true }),
+    ).toBeDisabled();
+  }
+  await consent.check();
+  await expect(
+    page.getByRole("button", { name: "Continue with Google", exact: true }),
+  ).toBeEnabled();
+  await page.route("**/api/auth/sign-in/social", async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      requestSignUp: true,
+      termsAccepted: true,
+      newUserCallbackURL: "/dashboard",
+    });
+    await route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      body: '{"message":"isolated fixture"}',
+    });
+  });
+  await page
+    .getByRole("button", { name: "Continue with Google", exact: true })
+    .click();
+  await expect(page.getByRole("status")).toContainText("unavailable");
+  await consent.uncheck();
+  await expect(
+    page.getByRole("button", { name: "Continue with X", exact: true }),
+  ).toBeDisabled();
+  await page.goto("/login");
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await page.goto("/dashboard/settings");
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByText(/accept.*terms/i)).toHaveCount(0);
+});

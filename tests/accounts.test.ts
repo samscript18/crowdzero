@@ -306,7 +306,7 @@ test("Google and X OAuth callbacks create and return accounts while rejecting pr
       verification: [],
       rateLimit: [],
     };
-    const { db } = onboardingDb();
+    const { db, tables } = onboardingDb();
     const service = createAccountAuth(db, memoryAdapter(store), async () => {});
     const { privateKey, publicKey } = generateKeyPairSync("rsa", {
       modulusLength: 2048,
@@ -371,7 +371,7 @@ test("Google and X OAuth callbacks create and return accounts while rejecting pr
         });
       throw Error("Unexpected transport endpoint: " + url);
     };
-    async function flow(provider: "google" | "twitter") {
+    async function flow(provider: "google" | "twitter", signup = true) {
       store.rateLimit.length = 0;
       const response = await service.handler(
         new Request("http://localhost:3000/api/auth/sign-in/social", {
@@ -382,6 +382,8 @@ test("Google and X OAuth callbacks create and return accounts while rejecting pr
           },
           body: JSON.stringify({
             provider,
+            requestSignUp: signup,
+            termsAccepted: signup,
             callbackURL: "/dashboard",
             errorCallbackURL: "/auth/error",
           }),
@@ -407,11 +409,32 @@ test("Google and X OAuth callbacks create and return accounts while rejecting pr
         ),
       );
     }
-    let result = await flow("google");
+    for (const provider of ["google", "twitter"]) {
+      const denied = await service.handler(
+        new Request("http://localhost:3000/api/auth/sign-in/social", {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3000",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            provider,
+            requestSignUp: true,
+            callbackURL: "/dashboard",
+          }),
+        }),
+      );
+      assert.equal(denied.status, 400);
+    }
+    let result = await flow("google", false);
+    assert.match(result.headers.get("location") || "", /error/);
+    assert.equal(store.user.length, 0);
+    result = await flow("google");
     assert.match(result.headers.get("location") || "", /\/dashboard/);
     assert.equal(store.user.length, 1);
     assert.equal(store.account.length, 1);
-    result = await flow("google");
+    assert.equal(tables.get("termsAcceptances")?.length, 1);
+    result = await flow("google", false);
     assert.match(result.headers.get("location") || "", /\/dashboard/);
     assert.equal(store.user.length, 1);
     currentEmail = "x@example.com";
