@@ -1,3 +1,4 @@
+import { formatTelegramAlert } from "./telegram-alert-format";
 import { connectedXPublishingOptions } from "./x-publishing-connection";
 import { traderIdForUsername } from "./trader-lookup";
 import { requireCentaurPermission } from "./centaur-permission";
@@ -160,6 +161,7 @@ export async function telegram(
   chatId: string,
   text: string,
   replyMarkup?: Record<string, unknown>,
+  parseMode?: "HTML",
 ) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
@@ -169,6 +171,7 @@ export async function telegram(
     body: JSON.stringify({
       chat_id: chatId,
       text,
+      ...(parseMode ? { parse_mode: parseMode } : {}),
       link_preview_options: { is_disabled: true },
       ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     }),
@@ -339,7 +342,14 @@ export async function deliverAlerts({
       await saveAlert(a);
       try {
         requireCentaurPermission("publish");
-        await telegram(chat, alertText(a));
+        const message = formatTelegramAlert({
+          kind: a.kind,
+          title: a.title,
+          summary: a.summary,
+          href: `/dashboard/reports/${encodeURIComponent(a.id)}`,
+          at: a.loggedAt,
+        });
+        await telegram(chat, message.text, message.replyMarkup, "HTML");
         a.deliveries = {
           ...a.deliveries,
           [key]: { status: "sent", at: new Date().toISOString() },

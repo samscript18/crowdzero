@@ -1,3 +1,4 @@
+import { formatTelegramAlert } from "./telegram-alert-format";
 import { requireCentaurPermission } from "./centaur-permission";
 import type { Db } from "mongodb";
 import { analyze } from "./service";
@@ -81,11 +82,15 @@ export async function refreshUserNotifications(
     const reputation = a.reputations.find((r) => r.traderId === traderId);
     if (!reputation) continue;
     const previous = await scores.findOne({ userId, traderId });
+    const trader = a.raw.traders.find((item) => item.id === traderId);
+    const traderName = trader
+      ? `${trader.name}${trader.source?.handle ? ` (@${trader.source.handle.replace(/^@/, "")})` : ""}`
+      : `Trader #${traderId}`;
     if (previous && Math.abs(previous.score - reputation.score) >= 1)
       notifications.push({
         id: `reputation:${traderId}:${reputation.score.toFixed(2)}:${new Date().toISOString().slice(0, 10)}`,
-        title: "Followed trader reputation changed",
-        summary: `Trader ${traderId}: reputation moved from ${Number(previous.score).toFixed(1)} to ${reputation.score.toFixed(1)} between observations. Inspect the current sample and integrity evidence.`,
+        title: `${traderName} · score changed`,
+        summary: `${traderName}: reputation moved from ${Number(previous.score).toFixed(1)} to ${reputation.score.toFixed(1)} between observations. Inspect the current sample and integrity evidence.`,
         kind: "reputation",
         at: new Date().toISOString(),
         reportId: "",
@@ -235,9 +240,35 @@ export async function deliverPersonalNotifications({
               .collection("telegramLinks")
               .findOne({ userId: preference.userId });
             if (!link) throw Error("Telegram unlinked");
+            let title = n.title,
+              summary = n.summary || "";
+            if (n.kind === "reputation" && /^Trader \d+:/.test(summary)) {
+              try {
+                const traderId = Number(summary.match(/^Trader (\d+):/)?.[1]);
+                const trader = (await analyze()).raw.traders.find(
+                  (item) => item.id === traderId,
+                );
+                if (trader) {
+                  const name = `${trader.name}${trader.source?.handle ? ` (@${trader.source.handle.replace(/^@/, "")})` : ""}`;
+                  title = `${name} · score changed`;
+                  summary = summary.replace(/^Trader \d+:/, `${name}:`);
+                }
+              } catch {
+                /* Preserve the update when names cannot be loaded. */
+              }
+            }
+            const message = formatTelegramAlert({
+              kind: n.kind || "update",
+              title,
+              summary,
+              href: n.href,
+              at: n.createdAt,
+            });
             await telegram(
               link.chatId,
-              `${n.title}\n${n.summary}\n${url}\nInformational analysis; no guaranteed returns.`,
+              message.text,
+              message.replyMarkup,
+              "HTML",
             );
           }
           await db
