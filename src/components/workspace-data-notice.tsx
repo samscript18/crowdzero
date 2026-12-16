@@ -1,0 +1,37 @@
+import Link from "next/link";
+import { Activity, Radio } from "lucide-react";
+import type { WorkspaceDataState } from "@/lib/workspace-state";
+export function WorkspaceDataNotice({
+  state,
+  syncedAt,
+}: {
+  state: WorkspaceDataState;
+  syncedAt?: string | null;
+}) {
+  return (
+    <div
+      className={`status-strip ${state.kind === "unavailable" ? "error" : ["ready", "zero"].includes(state.kind) ? "" : "warn"}`}
+      role={state.kind === "unavailable" ? "alert" : "status"}
+    >
+      {state.kind === "unavailable" ? (
+        <Activity size={13} />
+      ) : (
+        <Radio size={13} />
+      )}
+      <span>
+        <strong>{state.title}.</strong> {state.description}
+        {state.measured && syncedAt && (
+          <>
+            {" "}
+            Last completed ingestion:{" "}
+            {new Date(syncedAt).toLocaleString("en-GB", {
+              timeZone: "UTC",
+            })}{" "}
+            UTC.
+          </>
+        )}
+      </span>
+      <Link href="/dashboard/source-status">Source diagnostics</Link>
+    </div>
+  );
+}

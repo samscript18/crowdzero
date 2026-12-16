@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, type FormEvent } from "react";
 import Link from "next/link";
+import { safeAccountRedirect } from "@/lib/auth-policy";
 export function AuthForm({
   mode,
   available,
@@ -19,6 +20,18 @@ export function AuthForm({
     )
       setMessage("Email verified. Continue with X to sign in.");
   }, [mode]);
+  const [destination, setDestination] = useState("/dashboard");
+  useEffect(() => {
+    setDestination(
+      safeAccountRedirect(
+        new URLSearchParams(window.location.search).get("next") ||
+          sessionStorage.getItem("crowdzero:auth-next") ||
+          undefined,
+      ),
+    );
+  }, []);
+  const authHref = (path: string) =>
+    path + "?next=" + encodeURIComponent(destination);
   const signup = mode === "signup",
     password = !["forgot-password", "verify-email", "auth-error"].includes(
       mode,
@@ -38,6 +51,7 @@ export function AuthForm({
       } as Record<string, string>
     )[mode];
     const token = new URLSearchParams(window.location.search).get("token");
+    sessionStorage.setItem("crowdzero:auth-next", destination);
     try {
       const r = await fetch("/api/auth/" + endpoint, {
         method: "POST",
@@ -49,7 +63,7 @@ export function AuthForm({
           name: form.get("name"),
           termsAccepted: form.get("terms") === "on",
           token,
-          callbackURL: "/dashboard",
+          callbackURL: destination,
           redirectTo: "/reset-password",
         }),
       });
@@ -59,7 +73,7 @@ export function AuthForm({
         );
         return;
       }
-      if (mode === "login") window.location.assign("/dashboard");
+      if (mode === "login") window.location.assign(destination);
       else if (mode === "reset-password")
         setMessage("Password updated. You can now sign in.");
       else
@@ -73,6 +87,7 @@ export function AuthForm({
     }
   }
   async function social(provider: string) {
+    sessionStorage.setItem("crowdzero:auth-next", destination);
     setBusy(true);
     setMessage("");
     try {
@@ -81,8 +96,9 @@ export function AuthForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider,
-          callbackURL: "/dashboard",
-          newUserCallbackURL: "/dashboard/account",
+          callbackURL: destination,
+          newUserCallbackURL:
+            "/dashboard/account?next=" + encodeURIComponent(destination),
           errorCallbackURL: "/auth/error",
         }),
       });
@@ -180,10 +196,10 @@ export function AuthForm({
         {message}
       </p>
       <div className="public-actions">
-        <Link href="/login">Sign in</Link>
-        <Link href="/signup">Create account</Link>
-        <Link href="/forgot-password">Forgot password?</Link>
-        <Link href="/verify-email">Resend verification</Link>
+        <Link href={authHref("/login")}>Sign in</Link>
+        <Link href={authHref("/signup")}>Create account</Link>
+        <Link href={authHref("/forgot-password")}>Forgot password?</Link>
+        <Link href={authHref("/verify-email")}>Resend verification</Link>
       </div>
       <p>
         Each account uses its original authentication method.{" "}

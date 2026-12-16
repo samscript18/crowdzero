@@ -1,72 +1,37 @@
 "use client";
-import { useEffect, useState, type ReactNode, CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { PersonalSummary } from "./personal-summary";
+import { Empty, Panel, Stat } from "./workspace-components";
+import { useWorkspace } from "./workspace-shell";
+import { WorkspaceDataNotice } from "./workspace-data-notice";
+import type { WorkspaceDataState } from "@/lib/workspace-state";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  AnimatePresence,
-  motion,
-  MotionConfig,
-  useReducedMotion,
-} from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity,
-  ArrowDown,
-  ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  BarChart3,
-  Bell,
-  BookOpen,
   Check,
   CheckCircle2,
   ChevronRight,
-  Code2,
   Copy,
   Download,
   ExternalLink,
-  Filter,
-  Globe,
   Layers3,
-  LayoutDashboard,
-  Menu,
-  Moon,
   Network,
   Radio,
   RefreshCw,
-  Search,
-  Settings,
-  Sun,
   ShieldCheck,
-  Sparkles,
   Target,
   Users,
   X,
   Zap,
 } from "lucide-react";
-import type {
-  Analysis,
-  Asset,
-  Consensus,
-  Finding,
-  Reputation,
-  Trader,
-  Window,
-} from "@/lib/types";
+import type { Analysis, Asset, Consensus, Finding, Window } from "@/lib/types";
 import { exposure } from "@/lib/engines";
-import { themeFor } from "@/lib/themes";
 import { safeUrl, plainText } from "@/lib/public-utils";
 import { HistoryChart, CalibrationChart } from "./charts";
 
-const nav = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "traders", label: "Traders", icon: Users },
-  { id: "consensus", label: "Consensus", icon: BarChart3 },
-  { id: "exposure", label: "Exposure map", icon: Network },
-  { id: "proof", label: "Proof", icon: ShieldCheck },
-  { id: "reports", label: "Intelligence", icon: Sparkles },
-  { id: "methodology", label: "Methodology", icon: BookOpen },
-];
 const names: Record<string, string> = {
   overview: "Overview",
   traders: "Trader intelligence",
@@ -76,7 +41,7 @@ const names: Record<string, string> = {
   reports: "Intelligence reports",
   methodology: "Our methodology",
   integrations: "Built for agents",
-  settings: "Workspace settings",
+  settings: "Source diagnostics",
 };
 const descriptions: Record<string, string> = {
   overview:
@@ -118,74 +83,6 @@ const initials = (s: string) =>
     .map((x) => x[0])
     .join("")
     .toUpperCase();
-function Empty({
-  title = "The evidence is on its way",
-  text = "Connect Centaur and run the first sync to populate this view.",
-  action,
-}: {
-  title?: string;
-  text?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="empty">
-      <span className="empty-icon">
-        <Radio size={20} />
-      </span>
-      <h3>{title}</h3>
-      <p>{text}</p>
-      {action}
-    </div>
-  );
-}
-function Panel({
-  title,
-  subtitle,
-  action,
-  children,
-  className = "",
-}: {
-  title: string;
-  subtitle?: string;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`panel ${className}`}>
-      <div className="panel-head">
-        <div>
-          <h2>{title}</h2>
-          {subtitle && <p>{subtitle}</p>}
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-function Stat({
-  label,
-  value,
-  foot,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  foot: string;
-  icon: typeof Users;
-}) {
-  return (
-    <div className="stat">
-      <div className="stat-top">
-        {label}
-        <Icon size={15} />
-      </div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-foot">{foot}</div>
-    </div>
-  );
-}
 function AssetName({ asset }: { asset: Asset | undefined }) {
   return (
     <div className="asset-cell">
@@ -351,49 +248,62 @@ export default function Dashboard({
   analysis: a,
   page,
   detail,
-  error,
+  dataState,
 }: {
   analysis: Analysis;
   page: string;
   detail?: string;
-  error?: string;
+  dataState: WorkspaceDataState;
 }) {
   const router = useRouter(),
     pathname = usePathname(),
     query = useSearchParams(),
     reduced = useReducedMotion();
-  const [mobile, setMobile] = useState(false),
-    [theme, setTheme] = useState<"dark" | "light">("light"),
-    [themeReady, setThemeReady] = useState(false),
-    [search, setSearch] = useState(""),
-    [follows, setFollows] = useState<number[]>([]),
+  const { search, setSearch, user, setSourceState } = useWorkspace();
+  useEffect(() => {
+    setSourceState(dataState);
+  }, [dataState.kind, dataState.title, setSourceState]);
+  const [personalFindings, setPersonalFindings] = useState<Finding[] | null>(
+    null,
+  );
+  const [personalOnly, setPersonalOnly] = useState(false);
+  const [personalError, setPersonalError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setPersonalFindings(null);
+    setPersonalError(false);
+    if (!user) {
+      setPersonalOnly(false);
+      return;
+    }
+    fetch("/api/user/summary?window=" + a.window, { cache: "no-store" })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((data) => {
+        if (active) setPersonalFindings(data.findings);
+      })
+      .catch(() => {
+        if (active) setPersonalError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, a.window]);
+  const [follows, setFollows] = useState<number[]>([]),
     [toast, setToast] = useState<{ text: string; error?: boolean } | null>(
       null,
     ),
-    [busy, setBusy] = useState(false),
     [scope, setScope] = useState("all"),
     [filter, setFilter] = useState("all"),
     [sort, setSort] = useState("score"),
     [myFollows, setMyFollows] = useState(false),
-    [admin, setAdmin] = useState(""),
     [status, setStatus] = useState<Record<string, unknown> | null>(null),
     [origin, setOrigin] = useState("https://your-deployment.example");
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
-  useEffect(() => {
-    const saved = localStorage.getItem("crowdzero:theme");
-    const preferred = saved === "light" || saved === "dark" ? saved : "light";
-    setTheme(preferred);
-    document.documentElement.dataset.theme = preferred;
-    setThemeReady(true);
-  }, []);
-  const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("crowdzero:theme", next);
-  };
   useEffect(() => {
     fetch("/api/user/following")
       .then((r) => (r.ok ? r.json() : null))
@@ -408,9 +318,6 @@ export default function Dashboard({
     const timer = setTimeout(() => setToast(null), 4500);
     return () => clearTimeout(timer);
   }, [toast]);
-  useEffect(() => {
-    setMobile(false);
-  }, [pathname]);
   useEffect(() => {
     if (page === "settings")
       fetch("/api/v1/status")
@@ -429,11 +336,21 @@ export default function Dashboard({
         body: JSON.stringify({ id: String(id) }),
       });
       if (response.status === 401) {
-        router.push("/login");
+        router.push(
+          "/login?next=" +
+            encodeURIComponent(
+              pathname + (query.size ? "?" + query.toString() : ""),
+            ),
+        );
         return;
       }
       if (response.status === 409) {
-        router.push("/dashboard/account");
+        router.push(
+          "/dashboard/account?next=" +
+            encodeURIComponent(
+              pathname + (query.size ? "?" + query.toString() : ""),
+            ),
+        );
         return;
       }
       if (!response.ok) throw new Error();
@@ -465,27 +382,6 @@ export default function Dashboard({
     link.click();
     URL.revokeObjectURL(url);
     notify("Evidence exported");
-  };
-  const sync = async () => {
-    if (!admin) {
-      notify("Enter the configured admin token to run a sync", true);
-      return;
-    }
-    setBusy(true);
-    try {
-      const r = await fetch("/api/admin/sync", {
-        method: "POST",
-        headers: { authorization: `Bearer ${admin}` },
-      });
-      const b = await r.json();
-      if (!r.ok) throw new Error(b.error ?? "Sync failed");
-      notify("Sync complete. Your evidence is up to date.");
-      router.refresh();
-    } catch (e) {
-      notify(e instanceof Error ? e.message : "Sync failed", true);
-    } finally {
-      setBusy(false);
-    }
   };
   const assets = a.raw.assets,
     traders = a.raw.traders,
@@ -649,13 +545,44 @@ export default function Dashboard({
           title="On the intelligence desk"
           subtitle="Evidence worth your attention. Analysis to investigate."
           action={
-            <Link className="text-link" href="/dashboard/reports">
-              All intelligence <ArrowRight size={12} />
-            </Link>
+            <div className="workspace-actions">
+              {user && (
+                <button
+                  className="button small"
+                  aria-pressed={personalOnly}
+                  onClick={() => setPersonalOnly(!personalOnly)}
+                >
+                  {personalOnly ? "Show all findings" : "For you"}
+                </button>
+              )}
+              <Link className="text-link" href="/dashboard/reports">
+                All intelligence <ArrowRight size={12} />
+              </Link>
+            </div>
           }
         >
-          {a.findings.length ? (
-            a.findings.slice(0, 4).map((f) => <FindingRow f={f} key={f.id} />)
+          {personalOnly && personalFindings === null ? (
+            <Empty
+              title={
+                personalError
+                  ? "Personal intelligence unavailable"
+                  : "Loading your intelligence"
+              }
+              text={
+                personalError
+                  ? "Your relevant findings could not be loaded. Shared analytics remain available."
+                  : "Matching the evidence to your follows and watchlists."
+              }
+            />
+          ) : (personalOnly ? personalFindings || [] : a.findings).length ? (
+            (personalOnly ? personalFindings || [] : a.findings)
+              .slice(0, 4)
+              .map((f) => <FindingRow f={f} key={f.id} />)
+          ) : personalOnly ? (
+            <Empty
+              title="No current findings match your workspace"
+              text="Findings relevant to your followed traders and watchlists will appear here when they qualify."
+            />
           ) : (
             <Empty
               title="No qualifying findings"
@@ -1667,9 +1594,20 @@ export default function Dashboard({
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ id: f.id }),
                 });
-                if (response.status === 401) router.push("/login");
+                if (response.status === 401)
+                  router.push(
+                    "/login?next=" +
+                      encodeURIComponent(
+                        pathname + (query.size ? "?" + query.toString() : ""),
+                      ),
+                  );
                 else if (response.status === 409)
-                  router.push("/dashboard/account");
+                  router.push(
+                    "/dashboard/account?next=" +
+                      encodeURIComponent(
+                        pathname + (query.size ? "?" + query.toString() : ""),
+                      ),
+                  );
                 else
                   notify(
                     response.ok
@@ -1986,19 +1924,23 @@ export default function Dashboard({
               {[
                 [
                   "Centaur API",
-                  hasData ? "Data synced" : "Awaiting first sync",
+                  dataState.measured ? "Data synced" : dataState.title,
                 ],
                 [
-                  "MongoDB Atlas",
+                  "Database",
                   status?.storage === "mongodb"
-                    ? "Configured"
-                    : "Checking connection",
+                    ? "Connected"
+                    : dataState.kind === "unavailable"
+                      ? dataState.title
+                      : "Connection not verified",
                 ],
                 [
                   "Historical prices",
-                  a.raw.coverage.find((c) => c.resource === "prices")?.rows
-                    ? `${a.raw.coverage.find((c) => c.resource === "prices")?.rows} daily marks`
-                    : "Not configured",
+                  !dataState.measured
+                    ? "Unavailable"
+                    : a.raw.coverage.find((c) => c.resource === "prices")?.rows
+                      ? `${a.raw.coverage.find((c) => c.resource === "prices")?.rows} daily marks`
+                      : "Not configured",
                 ],
                 [
                   "External theme map",
@@ -2032,7 +1974,11 @@ export default function Dashboard({
                 <div className="setup-step" key={String(name)}>
                   <span>{name}</span>
                   <span className={`badge ${on ? "" : "neutral"}`}>
-                    {on ? "CONFIGURED" : "DISABLED"}
+                    {on === undefined
+                      ? "UNAVAILABLE"
+                      : on
+                        ? "CONFIGURED"
+                        : "DISABLED"}
                   </span>
                 </div>
               ))}
@@ -2044,56 +1990,17 @@ export default function Dashboard({
             </div>
           </Panel>
           <Panel
-            title="Run a data sync"
-            subtitle="Protected by ADMIN_TOKEN. You can also run npm run sync locally."
-          >
-            <div className="panel-body">
-              <label className="help" htmlFor="admin-token">
-                Admin token
-              </label>
-              <div className="row" style={{ margin: "10px 0" }}>
-                <input
-                  className="input"
-                  id="admin-token"
-                  type="password"
-                  autoComplete="off"
-                  value={admin}
-                  onChange={(e) => setAdmin(e.target.value)}
-                  placeholder="Enter admin token"
-                  style={{ minWidth: 0, width: "100%" }}
-                />
-                <button
-                  className="button primary"
-                  disabled={busy}
-                  onClick={sync}
-                >
-                  <RefreshCw size={13} className={busy ? "sync-spinner" : ""} />
-                  {busy ? "Syncing…" : "Sync now"}
-                </button>
-              </div>
-              <p className="help" role="status">
-                {busy
-                  ? "Fetching live Centaur data and recomputing the five engines. This may take several minutes."
-                  : `Last completed sync: ${a.raw.syncedAt ?? "Never"}`}
-              </p>
-            </div>
-          </Panel>
-          <Panel
-            title="My follows"
-            subtitle="Browser-local preferences for exposure analysis"
+            title="Source operations"
+            subtitle="Synchronization is managed by authorized operators"
           >
             <div className="panel-body">
               <p className="help">
-                You follow {follows.length} traders in this browser. Telegram
-                preferences are managed separately through the bot.
+                Last completed sync:{" "}
+                {dataState.measured ? a.raw.syncedAt : "Unavailable"}
               </p>
-              <button
-                className="button small"
-                onClick={() => download("follows", follows)}
-              >
-                <Download size={12} />
-                Export follow list
-              </button>
+              <Link className="text-link" href="/admin">
+                Administration <ArrowUpRight size={12} />
+              </Link>
             </div>
           </Panel>
         </div>
@@ -2143,10 +2050,7 @@ export default function Dashboard({
   }
   const content =
     page === "overview" ? (
-      <>
-        <PersonalSummary />
-        {overview()}
-      </>
+      overview()
     ) : page === "traders" ? (
       traderPage()
     ) : page === "consensus" ? (
@@ -2165,293 +2069,159 @@ export default function Dashboard({
       settingsPage()
     );
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="app">
-        <button
-          className={`mobile-overlay ${mobile ? "show" : ""}`}
-          aria-label="Close menu"
-          onClick={() => setMobile(false)}
-        />
-        <aside className={`sidebar ${mobile ? "open" : ""}`}>
-          <Link className="brand" href="/">
-            <span className="brand-mark" />
-            CROWDZERO
-          </Link>
-          <div className="workspace-label">THE INTELLIGENCE WORKSPACE</div>
-          <nav className="nav" aria-label="Main navigation">
-            {nav.map((n) => (
-              <Link
-                key={n.id}
-                href={n.id === "overview" ? "/dashboard" : `/dashboard/${n.id}`}
-                className={page === n.id ? "active" : ""}
-                aria-current={page === n.id ? "page" : undefined}
-              >
-                <n.icon size={16} />
-                <span>{n.label}</span>
-                {n.id === "proof" && <b className="mini">OPEN</b>}
-              </Link>
-            ))}
-          </nav>
-          <div className="sidebar-bottom">
-            <nav className="nav" aria-label="Tools">
-              <Link
-                className={page === "integrations" ? "active" : ""}
-                href="/dashboard/integrations"
-              >
-                <Code2 size={16} />
-                <span>For agents & builders</span>
-                <ArrowUpRight size={11} />
-              </Link>
-              <Link
-                className={page === "settings" ? "active" : ""}
-                href="/dashboard/source-status"
-              >
-                <Settings size={16} />
-                <span>Workspace settings</span>
-              </Link>
-            </nav>
-            <div className="data-source">
-              <small>INTELLIGENCE POWERED BY</small>
-              <strong>
-                <span className={`dot ${hasData ? "" : "off"}`} />
-                Centaur <span className="badge neutral">API V2</span>
-              </strong>
-            </div>
-            <p className="sidebar-note">
-              Independent analysis.
-              <br />
-              Evidence you can inspect.
-            </p>
-          </div>
-        </aside>
-        <div className="main">
-          <header className="topbar">
-            <button
-              className="mobile-toggle"
-              aria-label="Open navigation"
-              onClick={() => setMobile(true)}
-            >
-              <Menu size={20} />
-            </button>
-            <div className="breadcrumbs">
-              <span>Workspace</span>
-              <ChevronRight size={10} />
-              <b>{names[page]}</b>
-            </div>
-            <div className="topbar-right">
-              <button
-                className="theme-toggle"
-                onClick={toggleTheme}
-                disabled={!themeReady}
-                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-                title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-              >
-                {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-                <span>{theme === "dark" ? "Light" : "Dark"}</span>
-              </button>
-              <div className="search">
-                <Search size={13} />
-                <input
-                  aria-label="Search workspace"
-                  placeholder="Search traders or assets…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <span className="kbd">⌕</span>
-              </div>
-              <span className="small muted row">
-                <span className={`dot ${hasData ? "" : "off"}`} />
-                {hasData ? "CONNECTED" : "AWAITING DATA"}
-              </span>
-              <Link
-                href="/dashboard/source-status"
-                aria-label="Workspace settings"
-                className="avatar-self"
-              >
-                CZ
-              </Link>
-            </div>
-          </header>
-          <main className="content">
-            <div className="page-head">
-              <div>
-                <span className="eyebrow">
-                  <span className="dot" />
-                  {detail
-                    ? "FOLLOW THE EVIDENCE"
-                    : "SOCIAL TRADING, UNDER THE MICROSCOPE"}
-                </span>
-                <h1>{names[page]}</h1>
-                <p className="subtitle">{descriptions[page]}</p>
-              </div>
-              <div className="head-actions">
-                {!["settings", "methodology", "integrations"].includes(
-                  page,
-                ) && (
-                  <div className="windows" aria-label="Evaluation horizon">
-                    {(["1D", "7D", "30D"] as Window[]).map((w) => (
-                      <Link
-                        key={w}
-                        href={windowUrl(w)}
-                        className={a.window === w ? "active" : ""}
-                      >
-                        {w}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-                <button
-                  className="button"
-                  onClick={() => {
-                    router.refresh();
-                    notify("Workspace refreshed");
-                  }}
-                  aria-label="Refresh workspace"
-                >
-                  <RefreshCw size={12} />
-                  Refresh
-                </button>
-              </div>
-            </div>
-            {error ? (
-              <div className="status-strip error" role="alert">
-                <Activity size={13} />
-                <span>
-                  The database could not be read. Check your MongoDB connection
-                  and Atlas network access.
-                </span>
-                <button
-                  className="button small"
-                  onClick={() => router.refresh()}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : !hasData ? (
-              <div className="status-strip warn">
-                <Radio size={13} />
-                <span>
-                  Your workspace is ready. Run the first sync to bring in live
-                  Centaur evidence.
-                </span>
-                <Link href="/dashboard/source-status">View setup</Link>
-              </div>
-            ) : (
-              <div className="status-strip">
-                <Radio size={12} />
-                <span>
-                  Centaur data · Synced{" "}
-                  {new Date(a.raw.syncedAt!).toLocaleString("en-GB", {
-                    timeZone: "UTC",
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}{" "}
-                  UTC · {a.window} evaluation horizon
-                </span>
-                <Link href="/dashboard/methodology">Read the method</Link>
-              </div>
-            )}
-            {hasData &&
-              a.raw.coverage.some(
-                (c) =>
-                  !c.complete &&
-                  ["events", "positions", "openPositions"].includes(c.resource),
-              ) && (
-                <div className="status-strip warn">
-                  <Activity size={13} />
-                  <span>
-                    Source history or current positioning is incomplete. Scores
-                    and consensus describe the retrieved sample.
-                  </span>
-                  <Link href="/dashboard/source-status">Inspect coverage</Link>
-                </div>
-              )}
-            {search && !["traders", "consensus", "reports"].includes(page) && (
-              <Panel title="Search results" className="search-results">
-                <div className="follow-picker">
-                  {traders
-                    .filter((t) => t.name.toLowerCase().includes(searchLower))
-                    .slice(0, 8)
-                    .map((t) => (
-                      <Link
-                        className="button small"
-                        key={t.id}
-                        href={`/dashboard/traders/${t.id}`}
-                      >
-                        {t.name} <ArrowUpRight size={11} />
-                      </Link>
-                    ))}
-                  {assets
-                    .filter((x) =>
-                      `${x.name} ${x.symbol}`
-                        .toLowerCase()
-                        .includes(searchLower),
-                    )
-                    .slice(0, 8)
-                    .map((x) => (
-                      <Link
-                        className="button small"
-                        key={x.id}
-                        href={`/dashboard/consensus/${x.id}`}
-                      >
-                        {x.symbol} <ArrowUpRight size={11} />
-                      </Link>
-                    ))}
-                </div>
-              </Panel>
-            )}
-            <motion.div
-              key={page + detail + a.window}
-              initial={{ opacity: 0, y: reduced ? 0 : 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-            >
-              {content}
-            </motion.div>
-            <footer className="footer">
-              <span>
-                © {new Date().getFullYear()} CROWDZERO · Built on evidence.
-              </span>
-              <span>
-                Public calls ≠ verified execution.{" "}
-                <Link href="/dashboard/methodology">
-                  Know the limits <ArrowUpRight size={9} />
-                </Link>
-              </span>
-            </footer>
-          </main>
+    <>
+      <div className="page-head">
+        <div>
+          <span className="eyebrow">
+            <span className="dot" />
+            {detail
+              ? "FOLLOW THE EVIDENCE"
+              : "SOCIAL TRADING, UNDER THE MICROSCOPE"}
+          </span>
+          <h1>{names[page]}</h1>
+          <p className="subtitle">{descriptions[page]}</p>
         </div>
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              role={toast.error ? "alert" : "status"}
-              className={`toast ${toast.error ? "error" : ""}`}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 12 }}
-            >
-              {toast.error ? (
-                <Activity size={15} />
-              ) : (
-                <CheckCircle2 size={15} />
-              )}{" "}
-              {toast.text}
-              <button
-                className="button ghost small"
-                aria-label="Dismiss notification"
-                onClick={() => setToast(null)}
-              >
-                <X size={12} />
-              </button>
-            </motion.div>
+        <div className="head-actions">
+          {!["settings", "methodology", "integrations"].includes(page) && (
+            <div className="windows" aria-label="Evaluation horizon">
+              {(["1D", "7D", "30D"] as Window[]).map((w) => (
+                <Link
+                  key={w}
+                  href={windowUrl(w)}
+                  className={a.window === w ? "active" : ""}
+                >
+                  {w}
+                </Link>
+              ))}
+            </div>
           )}
-        </AnimatePresence>
+          <button
+            className="button"
+            onClick={() => {
+              router.refresh();
+              notify("Workspace refreshed");
+            }}
+            aria-label="Refresh workspace"
+          >
+            <RefreshCw size={12} />
+            Refresh
+          </button>
+        </div>
       </div>
-    </MotionConfig>
+      <WorkspaceDataNotice state={dataState} syncedAt={a.raw.syncedAt} />
+      {hasData &&
+        a.raw.coverage.some(
+          (c) =>
+            !c.complete &&
+            ["events", "positions", "openPositions"].includes(c.resource),
+        ) && (
+          <div className="status-strip warn">
+            <Activity size={13} />
+            <span>
+              Source history or current positioning is incomplete. Scores and
+              consensus describe the retrieved sample.
+            </span>
+            <Link href="/dashboard/source-status">Inspect coverage</Link>
+          </div>
+        )}
+      {dataState.measured &&
+        search &&
+        !["traders", "consensus", "reports"].includes(page) && (
+          <Panel title="Search results" className="search-results">
+            <div className="follow-picker">
+              {traders
+                .filter((t) => t.name.toLowerCase().includes(searchLower))
+                .slice(0, 8)
+                .map((t) => (
+                  <Link
+                    className="button small"
+                    key={t.id}
+                    href={`/dashboard/traders/${t.id}`}
+                  >
+                    {t.name} <ArrowUpRight size={11} />
+                  </Link>
+                ))}
+              {assets
+                .filter((x) =>
+                  `${x.name} ${x.symbol}`.toLowerCase().includes(searchLower),
+                )
+                .slice(0, 8)
+                .map((x) => (
+                  <Link
+                    className="button small"
+                    key={x.id}
+                    href={`/dashboard/consensus/${x.id}`}
+                  >
+                    {x.symbol} <ArrowUpRight size={11} />
+                  </Link>
+                ))}
+            </div>
+          </Panel>
+        )}
+      <motion.div
+        key={page + detail + a.window}
+        initial={{ opacity: 0, y: reduced ? 0 : 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25 }}
+      >
+        {!dataState.measured &&
+        !["settings", "methodology", "integrations"].includes(page) ? (
+          <>
+            {page === "overview" && (
+              <div className="stats-grid">
+                {[
+                  { label: "TRACKED TRADERS", icon: Users },
+                  { label: "VERIFIED TRADERS", icon: ShieldCheck },
+                  { label: "OPEN POSITIONS", icon: Layers3 },
+                  { label: "ACTIVE FINDINGS", icon: Radio },
+                ].map((item) => (
+                  <Stat
+                    key={item.label}
+                    label={item.label}
+                    value="—"
+                    foot="Measurement unavailable"
+                    icon={item.icon}
+                  />
+                ))}
+              </div>
+            )}
+            <Panel title={dataState.title}>
+              <Empty
+                title="Evidence is not available for this request"
+                text={dataState.description}
+              />
+            </Panel>
+          </>
+        ) : (
+          content
+        )}
+      </motion.div>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            role={toast.error ? "alert" : "status"}
+            className={`toast ${toast.error ? "error" : ""}`}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+          >
+            {toast.error ? <Activity size={15} /> : <CheckCircle2 size={15} />}{" "}
+            {toast.text}
+            <button
+              className="button ghost small"
+              aria-label="Dismiss notification"
+              onClick={() => setToast(null)}
+            >
+              <X size={12} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
+
 function ExposureNetwork({
   themes,
   assets,

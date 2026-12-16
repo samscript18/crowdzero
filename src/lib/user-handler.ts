@@ -1,3 +1,4 @@
+import { isDatabaseFailure } from "./workspace-state";
 import {
   requireCentaurPermission,
   centaurPermission,
@@ -35,7 +36,9 @@ export function createUserHandler(
       const { resource } = await params;
       if (!resources.includes(resource))
         return Response.json({ error: "Not found" }, { status: 404 });
-      const { user, db, service } = await access(resource === "terms");
+      const { user, db, service } = await access(
+        ["terms", "profile"].includes(resource),
+      );
       const userId = user.id;
       if (
         ["following", "watchlists", "saved", "exposure", "summary"].includes(
@@ -69,7 +72,11 @@ export function createUserHandler(
               if (entry.type === "asset") assets.add(Number(entry.id));
               if (entry.type === "theme") themes.add(entry.id);
             }
-          const analysis = await analyzeData();
+          const summaryWindow = z
+            .enum(["1D", "7D", "30D"])
+            .catch("7D")
+            .parse(new URL(request.url).searchParams.get("window") || "7D");
+          const analysis = await analyzeData(summaryWindow);
           const findings = analysis.findings
             .filter(
               (f) =>
@@ -97,6 +104,9 @@ export function createUserHandler(
               name: user.name,
               email: user.email,
               createdAt: user.createdAt,
+              termsAccepted: !!(await db
+                .collection("termsAcceptances")
+                .findOne({ userId: user.id, version: "2026-12-16" })),
               image: user.image,
               provider: (
                 await (
@@ -388,6 +398,11 @@ export function createUserHandler(
         return Response.json(
           { error: error.message },
           { status: 403, headers: noStore },
+        );
+      if (isDatabaseFailure(error))
+        return Response.json(
+          { error: "Account data is temporarily unavailable" },
+          { status: 503, headers: noStore },
         );
       const reason = error instanceof Error ? error.message : "";
       const status =

@@ -3,9 +3,11 @@ import {
   requireCentaurPermission,
   withCentaurRequest,
 } from "@/lib/centaur-permission";
+import { workspaceDataState } from "@/lib/workspace-state";
+import { WorkspaceAccessPrompt } from "@/components/workspace-access-prompt";
 import { PersonalWorkspace } from "@/components/personal-workspace";
 import { userAccess } from "@/lib/user-access";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { analyze } from "@/lib/service";
 import { emptyRaw, type Analysis, type Window } from "@/lib/types";
 import Dashboard from "@/components/dashboard";
@@ -74,10 +76,25 @@ async function Page({
   searchParams,
 }: {
   params: Promise<{ route?: string[] }>;
-  searchParams: Promise<{ window?: string; assetId?: string; theme?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { route = [] } = await params,
-    q = await searchParams;
+    rawQuery = await searchParams;
+  const q = Object.fromEntries(
+    Object.entries(rawQuery).map(([key, value]) => [
+      key,
+      Array.isArray(value) ? value[0] : value,
+    ]),
+  );
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(rawQuery)) {
+    if (Array.isArray(value)) value.forEach((v) => query.append(key, v));
+    else if (value !== undefined) query.set(key, value);
+  }
+  const destination =
+    "/dashboard" +
+    (route.length ? "/" + route.map(encodeURIComponent).join("/") : "") +
+    (query.size ? "?" + query : "");
   const page =
     route[0] === "settings"
       ? "account"
@@ -99,11 +116,21 @@ async function Page({
     try {
       await userAccess(page === "account");
     } catch (error) {
-      if (error instanceof Error && error.message === "TERMS_REQUIRED")
-        redirect("/dashboard/account");
-      redirect("/login");
+      const reason =
+        error instanceof Error && error.message === "TERMS_REQUIRED"
+          ? "terms"
+          : error instanceof Error && error.message === "UNAUTHORIZED"
+            ? "guest"
+            : "unavailable";
+      return (
+        <WorkspaceAccessPrompt
+          page={page}
+          destination={destination}
+          reason={reason}
+        />
+      );
     }
-    return <PersonalWorkspace page={page} />;
+    return <PersonalWorkspace key={page} page={page} />;
   }
   if (
     ![
@@ -123,7 +150,7 @@ async function Page({
   const window = (
     ["1D", "7D", "30D"].includes(q.window ?? "") ? q.window : "7D"
   ) as Window;
-  let analysis: Analysis, error: string | undefined;
+  let analysis: Analysis, error: unknown;
   try {
     requireCentaurPermission("distribute");
     analysis = await analyze(window);
@@ -145,7 +172,7 @@ async function Page({
       route[1] ? decodeURIComponent(route[1]) : undefined,
     );
   } catch (e) {
-    error = e instanceof Error ? e.message : "Unable to read data";
+    error = e;
     analysis = {
       raw: emptyRaw(),
       window,
@@ -169,7 +196,7 @@ async function Page({
       )}
       page={page}
       detail={route[1] ? decodeURIComponent(route[1]) : undefined}
-      error={error}
+      dataState={workspaceDataState(analysis, error)}
     />
   );
 }

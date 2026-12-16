@@ -1704,3 +1704,194 @@ tbody tr:hover {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* Personal pages share the original analytical workspace's design tokens. */
+.workspace-app .sidebar {
+  overflow-y: auto;
+}
+.workspace-app .brand,
+.workspace-app .sidebar-bottom {
+  flex-shrink: 0;
+}
+.workspace-app .personal-nav-label {
+  margin-top: 24px;
+}
+.workspace-app .sidebar-bottom {
+  padding-top: 24px;
+}
+.workspace-actions,
+.guest-account-controls,
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.workspace-app .topbar-right {
+  gap: 14px;
+}
+.account-dropdown {
+  position: relative;
+}
+.account-dropdown summary {
+  cursor: pointer;
+  list-style: none;
+}
+.account-dropdown summary::-webkit-details-marker {
+  display: none;
+}
+.avatar-self img,
+.profile-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.profile-avatar {
+  width: 64px;
+  height: 64px;
+}
+.account-menu {
+  position: absolute;
+  right: 0;
+  top: 40px;
+  z-index: 45;
+  display: grid;
+  gap: 14px;
+  width: min(280px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px #0003;
+  overflow-wrap: anywhere;
+}
+.account-menu a:hover {
+  color: var(--lime);
+}
+.notification-control {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.notification-control .mini {
+  font-size: 10px;
+  color: var(--lime);
+}
+.workspace-panel-body {
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.personal-workspace .panel,
+.account-settings .panel {
+  margin-bottom: 22px;
+}
+.workspace-form {
+  display: grid;
+  gap: 18px;
+  max-width: 580px;
+  padding: 22px;
+  margin: 0 0 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.workspace-panel-body .workspace-form {
+  margin: 20px 0;
+}
+.workspace-form label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workspace-form label:has(input:not([type="checkbox"])),
+.workspace-form label:has(select) {
+  display: grid;
+}
+.workspace-form input:not([type="checkbox"]),
+.workspace-form select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ivory);
+  font: inherit;
+  color-scheme: light dark;
+}
+.workspace-form fieldset {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  padding: 18px;
+}
+.workspace-form .button {
+  justify-self: start;
+}
+.workspace-form p,
+.workspace-panel-body p,
+.workspace-panel-body .help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.workspace-form input[type="checkbox"] {
+  accent-color: var(--lime);
+}
+.workspace-panel-body > .button,
+.workspace-panel-body > .text-link {
+  margin: 8px 12px 8px 0;
+}
+.workspace-app button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.workspace-app :focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+@media (max-width: 1350px) {
+  .workspace-app .workspace-source-label,
+  .workspace-app .account-name {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .workspace-app .guest-account-controls .small,
+  .workspace-app .account-menu .small,
+  .workspace-app .topbar-right > .button.small {
+    display: inline-flex;
+  }
+  .workspace-app .breadcrumbs > span,
+  .workspace-app .breadcrumbs > svg {
+    display: none;
+  }
+  .workspace-app .topbar {
+    gap: 10px;
+  }
+  .workspace-app .topbar-right {
+    gap: 8px;
+  }
+  .workspace-app .theme-toggle span {
+    display: none;
+  }
+  .workspace-app .breadcrumbs {
+    min-width: 0;
+  }
+  .workspace-app .breadcrumbs b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .workspace-app .panel-head {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .workspace-panel-body,
+  .workspace-form {
+    padding: 16px;
+  }
+}
