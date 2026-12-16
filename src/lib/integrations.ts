@@ -1,4 +1,5 @@
 import { formatTelegramAlert } from "./telegram-alert-format";
+import { isFreshMarketUpdate } from "./alert-freshness";
 import { connectedXPublishingOptions } from "./x-publishing-connection";
 import { traderIdForUsername } from "./trader-lookup";
 import { requireCentaurPermission } from "./centaur-permission";
@@ -325,6 +326,7 @@ export async function deliverAlerts({
       )
         destinations.add(s.chatId);
     for (const chat of destinations) {
+      if (!isFreshMarketUpdate(a.at, a.loggedAt)) continue;
       const key = `telegram:${chat}`;
       if (
         ["sent", "sending", "unknown"].includes(
@@ -347,7 +349,9 @@ export async function deliverAlerts({
           title: a.title,
           summary: a.summary,
           href: `/dashboard/reports/${encodeURIComponent(a.id)}`,
-          at: a.loggedAt,
+          at: a.at ?? a.loggedAt,
+          detectedAt: a.loggedAt,
+          sentAt: new Date(),
         });
         await telegram(chat, message.text, message.replyMarkup, "HTML");
         a.deliveries = {

@@ -11,10 +11,16 @@ test("alert formatting escapes source text, separates content and includes expli
       summary: "Score changed from 90 to 92.",
       href: "/dashboard/traders/19",
       at: "2026-12-16T14:30:00Z",
+      detectedAt: "2026-12-16T14:31:00Z",
+      sentAt: "2026-12-16T14:32:00Z",
     });
     assert.match(message.text, /Alice &lt;b&gt; &amp; Bob/);
     assert.match(message.text, /\n\nScore changed/);
     assert.match(message.text, /2:30 pm UTC/);
+    assert.match(message.text, /Update time: .*2:30 pm UTC/);
+    assert.match(message.text, /Detected: .*2:31 pm UTC/);
+    assert.match(message.text, /Sent: .*2:32 pm UTC/);
+    assert.ok(!message.text.includes("Earlier update"));
     assert.match(
       message.text,
       /<a href="https:\/\/crowdzero.example\/dashboard\/traders\/19">View trader profile<\/a>/,

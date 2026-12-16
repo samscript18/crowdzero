@@ -1,4 +1,5 @@
 import { formatTelegramAlert } from "./telegram-alert-format";
+import { isFreshMarketUpdate } from "./alert-freshness";
 import { archivedReport } from "./reports";
 import { requireCentaurPermission } from "./centaur-permission";
 import type { Db } from "mongodb";
@@ -151,14 +152,29 @@ export function isQuietTime(
     return true;
   }
 }
-export async function deliverPersonalNotifications({
-  userId,
-  maxAttempts = Number.POSITIVE_INFINITY,
-  deadline = Number.POSITIVE_INFINITY,
-}: { userId?: string; maxAttempts?: number; deadline?: number } = {}) {
+async function notificationAccount(userId: string) {
+  // Better Auth uses ObjectId identities; obtain the user through its adapter.
+  const { auth } = await import("./auth");
+  return (await (await auth()).$context).internalAdapter.findUserById(userId);
+}
+
+export async function deliverPersonalNotifications(
+  {
+    userId,
+    maxAttempts = Number.POSITIVE_INFINITY,
+    deadline = Number.POSITIVE_INFINITY,
+  }: { userId?: string; maxAttempts?: number; deadline?: number } = {},
+  {
+    loadDatabase = database,
+    loadAccount = notificationAccount,
+    refreshNotifications = refreshUserNotifications,
+    sendTelegram = telegram,
+    sendEmail = sendAccountEmail,
+  } = {},
+) {
   if (process.env.PERSONAL_ALERT_DELIVERY_ENABLED !== "true") return 0;
   requireCentaurPermission("publish");
-  const db = await database();
+  const db = await loadDatabase();
   if (!db) return 0;
   let delivered = 0;
   let attempts = 0;
@@ -172,15 +188,9 @@ export async function deliverPersonalNotifications({
         .findOne({ userId: preference.userId, version: "2026-12-16" }))
     )
       continue;
-    // Better Auth uses ObjectId identities; obtain the user through its adapter.
-    const { auth } = await import("./auth");
-    const account = await (
-      await (
-        await auth()
-      ).$context
-    ).internalAdapter.findUserById(preference.userId);
+    const account = await loadAccount(preference.userId);
     if (!account || (account as { suspended?: boolean }).suspended) continue;
-    await refreshUserNotifications(db, preference.userId);
+    await refreshNotifications(db, preference.userId);
     if (
       isQuietTime(
         new Date(),
@@ -221,6 +231,21 @@ export async function deliverPersonalNotifications({
         if (preference[channel] !== true) continue;
         const key = `delivery_${channel}`;
         if (n[key] !== undefined) continue;
+        if (Date.now() >= deadline) return delivered;
+        if (
+          n.kind !== "security" &&
+          !["daily", "weekly"].includes(preference.frequency) &&
+          !isFreshMarketUpdate(n.at, n.createdAt)
+        ) {
+          // Retain the inbox record, but don't drain an old backlog as live market news.
+          await db
+            .collection("personal_notifications")
+            .updateOne(
+              { _id: n._id, [key]: { $exists: false } },
+              { $set: { [key]: "expired" } },
+            );
+          continue;
+        }
         if (attempts >= maxAttempts || Date.now() >= deadline) return delivered;
         attempts++;
         const claimed = await db
@@ -235,7 +260,7 @@ export async function deliverPersonalNotifications({
           const url = new URL(n.href, process.env.APP_URL).toString();
           if (channel === "email") {
             if (!account.emailVerified) throw Error("Email unavailable");
-            await sendAccountEmail(account.email, n.title, url);
+            await sendEmail(account.email, n.title, url);
           } else {
             const link = await db
               .collection("telegramLinks")
@@ -263,9 +288,11 @@ export async function deliverPersonalNotifications({
               title,
               summary,
               href: n.href,
-              at: n.createdAt,
+              at: n.at ?? n.createdAt,
+              detectedAt: n.createdAt,
+              sentAt: new Date(),
             });
-            await telegram(
+            await sendTelegram(
               link.chatId,
               message.text,
               message.replyMarkup,
