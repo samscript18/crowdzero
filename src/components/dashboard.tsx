@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode, CSSProperties } from "react";
 import Link from "next/link";
+import { PersonalSummary } from "./personal-summary";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AnimatePresence,
@@ -362,7 +363,7 @@ export default function Dashboard({
     query = useSearchParams(),
     reduced = useReducedMotion();
   const [mobile, setMobile] = useState(false),
-    [theme, setTheme] = useState<"dark" | "light">("dark"),
+    [theme, setTheme] = useState<"dark" | "light">("light"),
     [themeReady, setThemeReady] = useState(false),
     [search, setSearch] = useState(""),
     [follows, setFollows] = useState<number[]>([]),
@@ -382,12 +383,7 @@ export default function Dashboard({
   }, []);
   useEffect(() => {
     const saved = localStorage.getItem("crowdzero:theme");
-    const preferred =
-      saved === "light" || saved === "dark"
-        ? saved
-        : window.matchMedia("(prefers-color-scheme: light)").matches
-          ? "light"
-          : "dark";
+    const preferred = saved === "light" || saved === "dark" ? saved : "light";
     setTheme(preferred);
     document.documentElement.dataset.theme = preferred;
     setThemeReady(true);
@@ -399,12 +395,13 @@ export default function Dashboard({
     localStorage.setItem("crowdzero:theme", next);
   };
   useEffect(() => {
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem("crowdzero:follows") ?? "[]",
-      );
-      if (Array.isArray(saved)) setFollows(saved.filter(Number.isInteger));
-    } catch {}
+    fetch("/api/user/following")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data)
+          setFollows(data.rows.map((row: { id: string }) => Number(row.id)));
+      })
+      .catch(() => {});
   }, []);
   useEffect(() => {
     if (!toast) return;
@@ -423,20 +420,31 @@ export default function Dashboard({
   }, [page]);
   const notify = (text: string, isError = false) =>
     setToast({ text, error: isError });
-  const follow = (id: number) => {
-    const next = follows.includes(id)
-      ? follows.filter((x) => x !== id)
-      : [...follows, id];
+  const follow = async (id: number) => {
+    const removing = follows.includes(id);
     try {
-      localStorage.setItem("crowdzero:follows", JSON.stringify(next));
-      setFollows(next);
+      const response = await fetch("/api/user/following", {
+        method: removing ? "DELETE" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: String(id) }),
+      });
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (response.status === 409) {
+        router.push("/dashboard/account");
+        return;
+      }
+      if (!response.ok) throw new Error();
+      setFollows(removing ? follows.filter((x) => x !== id) : [...follows, id]);
       notify(
-        next.includes(id)
-          ? "Trader added to your follows"
-          : "Trader removed from your follows",
+        removing
+          ? "Trader removed from your follows"
+          : "Trader added to your follows",
       );
     } catch {
-      notify("Your browser could not save these preferences", true);
+      notify("Unable to save your follow preference", true);
     }
   };
   const copy = async (text: string) => {
@@ -1277,7 +1285,7 @@ export default function Dashboard({
         {myFollows && (
           <Panel
             title="Build your follow list"
-            subtitle="Saved in this browser. Select the traders whose exposure you want to inspect."
+            subtitle="Saved to your account. Select the traders whose exposure you want to inspect."
           >
             <div className="follow-picker">
               {traders.map((t) => (
@@ -1402,7 +1410,7 @@ export default function Dashboard({
               title="Price history is not connected"
               text="Configure PRICE_DATA_URL with daily closing prices to calculate real correlations. Theme labels alone do not establish measured correlation."
               action={
-                <Link className="button" href="/dashboard/settings">
+                <Link className="button" href="/dashboard/source-status">
                   View connections <ArrowRight size={12} />
                 </Link>
               }
@@ -1651,6 +1659,28 @@ export default function Dashboard({
               : "Live evidence view · Scores and positioning reflect the latest sync."}
           </p>
           <div className="row spaced">
+            <button
+              className="button small"
+              onClick={async () => {
+                const response = await fetch("/api/user/saved", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id: f.id }),
+                });
+                if (response.status === 401) router.push("/login");
+                else if (response.status === 409)
+                  router.push("/dashboard/account");
+                else
+                  notify(
+                    response.ok
+                      ? "Report saved to your account"
+                      : "Unable to save report",
+                    !response.ok,
+                  );
+              }}
+            >
+              Save report
+            </button>
             <button
               className="button small"
               onClick={() =>
@@ -2113,7 +2143,10 @@ export default function Dashboard({
   }
   const content =
     page === "overview" ? (
-      overview()
+      <>
+        <PersonalSummary />
+        {overview()}
+      </>
     ) : page === "traders" ? (
       traderPage()
     ) : page === "consensus" ? (
@@ -2171,7 +2204,7 @@ export default function Dashboard({
               </Link>
               <Link
                 className={page === "settings" ? "active" : ""}
-                href="/dashboard/settings"
+                href="/dashboard/source-status"
               >
                 <Settings size={16} />
                 <span>Workspace settings</span>
@@ -2231,7 +2264,7 @@ export default function Dashboard({
                 {hasData ? "CONNECTED" : "AWAITING DATA"}
               </span>
               <Link
-                href="/dashboard/settings"
+                href="/dashboard/source-status"
                 aria-label="Workspace settings"
                 className="avatar-self"
               >
@@ -2301,7 +2334,7 @@ export default function Dashboard({
                   Your workspace is ready. Run the first sync to bring in live
                   Centaur evidence.
                 </span>
-                <Link href="/dashboard/settings">View setup</Link>
+                <Link href="/dashboard/source-status">View setup</Link>
               </div>
             ) : (
               <div className="status-strip">
@@ -2332,7 +2365,7 @@ export default function Dashboard({
                     Source history or current positioning is incomplete. Scores
                     and consensus describe the retrieved sample.
                   </span>
-                  <Link href="/dashboard/settings">Inspect coverage</Link>
+                  <Link href="/dashboard/source-status">Inspect coverage</Link>
                 </div>
               )}
             {search && !["traders", "consensus", "reports"].includes(page) && (

@@ -1,0 +1,240 @@
+import type { Db } from "mongodb";
+import { analyze } from "./service";
+import { database } from "./store";
+import { telegram } from "./integrations";
+import { sendAccountEmail } from "./email";
+export async function refreshUserNotifications(
+  db: Db,
+  userId: string,
+  getAnalysis: typeof analyze = analyze,
+) {
+  const [follows, lists, preferences] = await Promise.all([
+    db.collection("personal_following").find({ userId }).limit(1000).toArray(),
+    db.collection("personal_watchlists").find({ userId }).limit(100).toArray(),
+    db.collection("personal_preferences").findOne({ userId, id: "default" }),
+  ]);
+  const traders = new Set(follows.map((f) => Number(f.id))),
+    assets = new Set<number>(),
+    themes = new Set<string>();
+  for (const list of lists)
+    for (const entry of list.entries || []) {
+      if (entry.type === "trader") traders.add(Number(entry.id));
+      if (entry.type === "asset") assets.add(Number(entry.id));
+      if (entry.type === "theme") themes.add(entry.id);
+    }
+  if (!traders.size && !assets.size && !themes.size) return;
+  const a = await getAnalysis();
+  const relevant = (f: {
+    traderIds: number[];
+    assetId?: number;
+    theme?: string;
+  }) =>
+    f.traderIds.some((id) => traders.has(id)) ||
+    (f.assetId && assets.has(f.assetId)) ||
+    (f.theme && themes.has(f.theme));
+  const notifications: {
+    id: string;
+    title: string;
+    summary: string;
+    kind: string;
+    at: string;
+    reportId: string;
+    href?: string;
+  }[] = a.findings
+    .filter(
+      (f) =>
+        relevant(f) &&
+        (f.kind !== "divergence" ||
+          f.severity >= (preferences?.minimumDivergence || 0)) &&
+        (!preferences?.minimumReputation ||
+          f.traderIds.some(
+            (id) =>
+              (a.reputations.find((r) => r.traderId === id)?.score || 0) >=
+              preferences.minimumReputation,
+          )),
+    )
+    .map((f) => ({
+      id: f.id,
+      title: f.title,
+      summary: f.summary,
+      kind: f.kind,
+      at: f.at,
+      reportId: f.id,
+    }));
+  for (const alert of a.alerts.filter(
+    (f) => relevant(f) && f.evaluatedAt && f.outcome !== null,
+  ))
+    notifications.push({
+      id: "outcome:" + alert.id,
+      title: "Signal outcome updated: " + alert.title,
+      summary:
+        "Historical outcome is available. Inspect its evidence and limitations.",
+      kind: "outcome" as (typeof a.findings)[number]["kind"],
+      at: alert.evaluatedAt!,
+      reportId: alert.id,
+    });
+  const scores = db.collection("personalScoreSnapshots");
+  await scores.createIndex({ userId: 1, traderId: 1 }, { unique: true });
+  for (const traderId of traders) {
+    const reputation = a.reputations.find((r) => r.traderId === traderId);
+    if (!reputation) continue;
+    const previous = await scores.findOne({ userId, traderId });
+    if (previous && Math.abs(previous.score - reputation.score) >= 1)
+      notifications.push({
+        id: `reputation:${traderId}:${reputation.score.toFixed(2)}:${new Date().toISOString().slice(0, 10)}`,
+        title: "Followed trader reputation changed",
+        summary: `Trader ${traderId}: reputation moved from ${Number(previous.score).toFixed(1)} to ${reputation.score.toFixed(1)} between observations. Inspect the current sample and integrity evidence.`,
+        kind: "reputation",
+        at: new Date().toISOString(),
+        reportId: "",
+        href: "/dashboard/traders/" + traderId,
+      });
+    await scores.updateOne(
+      { userId, traderId },
+      {
+        $set: { score: reputation.score, observedAt: new Date() },
+        $setOnInsert: { userId, traderId },
+      },
+      { upsert: true },
+    );
+  }
+  const collection = db.collection("personal_notifications");
+  await collection.createIndex({ userId: 1, id: 1 }, { unique: true });
+  for (const n of notifications
+    .filter(
+      (n) =>
+        !preferences?.categories || preferences.categories.includes(n.kind),
+    )
+    .slice(0, 100))
+    await collection.updateOne(
+      { userId, id: n.id },
+      {
+        $setOnInsert: {
+          ...n,
+          userId,
+          href:
+            n.href || "/dashboard/reports/" + encodeURIComponent(n.reportId),
+          readAt: null,
+          createdAt: new Date(),
+          inApp: preferences?.inApp !== false,
+        },
+      },
+      { upsert: true },
+    );
+}
+export function isQuietTime(
+  now: Date,
+  timezone: string,
+  start: string,
+  end: string,
+) {
+  if (start === end) return false;
+  try {
+    const current = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(now);
+    return start < end
+      ? current >= start && current < end
+      : current >= start || current < end;
+  } catch {
+    return true;
+  }
+}
+export async function deliverPersonalNotifications() {
+  if (process.env.PERSONAL_ALERT_DELIVERY_ENABLED !== "true") return 0;
+  const db = await database();
+  if (!db) return 0;
+  let delivered = 0;
+  for await (const preference of db
+    .collection("personal_preferences")
+    .find({ id: "default" })
+    .batchSize(100)) {
+    if (
+      !(await db
+        .collection("termsAcceptances")
+        .findOne({ userId: preference.userId, version: "2026-12-16" }))
+    )
+      continue;
+    // Better Auth uses ObjectId identities; obtain the user through its adapter.
+    const { auth } = await import("./auth");
+    const account = await (
+      await (
+        await auth()
+      ).$context
+    ).internalAdapter.findUserById(preference.userId);
+    if (!account || (account as { suspended?: boolean }).suspended) continue;
+    await refreshUserNotifications(db, preference.userId);
+    if (
+      isQuietTime(
+        new Date(),
+        preference.timezone || "UTC",
+        preference.quietStart || "22:00",
+        preference.quietEnd || "07:00",
+      )
+    )
+      continue;
+    const interval =
+      preference.frequency === "weekly"
+        ? 7 * 86400000
+        : preference.frequency === "daily"
+          ? 86400000
+          : 0;
+    if (
+      preference.lastDeliveryAt &&
+      Date.now() - new Date(preference.lastDeliveryAt).getTime() < interval
+    )
+      continue;
+    const pending = await db
+      .collection("personal_notifications")
+      .find({ userId: preference.userId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .toArray();
+    for (const n of pending)
+      for (const channel of ["email", "telegram"]) {
+        if (preference[channel] !== true) continue;
+        const key = `delivery_${channel}`;
+        const claimed = await db
+          .collection("personal_notifications")
+          .updateOne(
+            { _id: n._id, [key]: { $exists: false } },
+            { $set: { [key]: "sending" } },
+          );
+        if (!claimed.modifiedCount) continue;
+        try {
+          const url = new URL(n.href, process.env.APP_URL).toString();
+          if (channel === "email") {
+            if (!account.emailVerified) throw Error("Email unavailable");
+            await sendAccountEmail(account.email, n.title, url);
+          } else {
+            const link = await db
+              .collection("telegramLinks")
+              .findOne({ userId: preference.userId });
+            if (!link) throw Error("Telegram unlinked");
+            await telegram(
+              link.chatId,
+              `${n.title}\n${n.summary}\n${url}\nInformational analysis; no guaranteed returns.`,
+            );
+          }
+          await db
+            .collection("personal_notifications")
+            .updateOne({ _id: n._id }, { $set: { [key]: "sent" } });
+          delivered++;
+        } catch {
+          await db
+            .collection("personal_notifications")
+            .updateOne({ _id: n._id }, { $set: { [key]: "unknown" } });
+        }
+      }
+    await db
+      .collection("personal_preferences")
+      .updateOne(
+        { _id: preference._id },
+        { $set: { lastDeliveryAt: new Date() } },
+      );
+  }
+  return delivered;
+}

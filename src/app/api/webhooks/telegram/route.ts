@@ -1,3 +1,4 @@
+import { redeemTelegramLink } from "@/lib/telegram-link";
 import {
   subscription,
   saveSubscription,
@@ -46,7 +47,14 @@ export async function POST(r: Request) {
       };
     let reply =
       "Commands: /start, /follow trader 123, /follow asset 1, /follow theme AI & semiconductors, /unfollow trader 123, /list, /consensus BTC, /score 123, /stop";
-    if (command === "/start") {
+    if (command === "/start" && words[0]?.startsWith("link_")) {
+      const linked =
+        m.chat.type === "private" &&
+        (await redeemTelegramLink(words[0].slice(5), chatId));
+      reply = linked
+        ? "Your CROWDZERO account is connected."
+        : "This linking request is invalid, expired or already used.";
+    } else if (command === "/start") {
       s.active = true;
       await saveSubscription(s);
     } else if (command === "/stop") {

@@ -1,0 +1,379 @@
+import { refreshUserNotifications } from "./personal-notifications";
+import { boundedJson } from "./request-body";
+import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import { sameOrigin, userAccess } from "@/lib/user-access";
+import { analyze } from "@/lib/service";
+import { exposure } from "@/lib/engines";
+const resources = [
+  "following",
+  "watchlists",
+  "saved",
+  "notifications",
+  "preferences",
+  "terms",
+  "exposure",
+  "profile",
+  "summary",
+];
+const noStore = { "Cache-Control": "private, no-store" };
+export function createUserHandler(
+  access: typeof userAccess = userAccess,
+  analyzeData: typeof analyze = analyze,
+) {
+  return async function handle(
+    request: Request,
+    { params }: { params: Promise<{ resource: string }> },
+  ) {
+    try {
+      const { resource } = await params;
+      if (!resources.includes(resource))
+        return Response.json({ error: "Not found" }, { status: 404 });
+      const { user, db, service } = await access(resource === "terms");
+      const userId = user.id;
+      if (request.method !== "GET") sameOrigin(request);
+      const collection = db.collection("personal_" + resource);
+      await collection.createIndex({ userId: 1, id: 1 }, { unique: true });
+      if (request.method === "GET") {
+        if (resource === "summary") {
+          const [follows, lists, saved, notifications] = await Promise.all(
+            ["following", "watchlists", "saved", "notifications"].map((name) =>
+              db
+                .collection("personal_" + name)
+                .find({ userId }, { projection: { _id: 0, userId: 0 } })
+                .limit(100)
+                .toArray(),
+            ),
+          );
+          const ids = new Set(follows.map((f) => Number(f.id))),
+            assets = new Set<number>(),
+            themes = new Set<string>();
+          for (const list of lists)
+            for (const entry of list.entries || []) {
+              if (entry.type === "trader") ids.add(Number(entry.id));
+              if (entry.type === "asset") assets.add(Number(entry.id));
+              if (entry.type === "theme") themes.add(entry.id);
+            }
+          const analysis = await analyzeData();
+          const findings = analysis.findings
+            .filter(
+              (f) =>
+                f.traderIds.some((id) => ids.has(id)) ||
+                (f.assetId && assets.has(f.assetId)) ||
+                (f.theme && themes.has(f.theme)),
+            )
+            .slice(0, 10);
+          return Response.json(
+            {
+              follows,
+              watchlists: lists,
+              saved,
+              notifications,
+              findings,
+              exposure: exposure(analysis.raw, analysis.reputations, [...ids]),
+            },
+            { headers: noStore },
+          );
+        }
+        if (resource === "profile")
+          return Response.json(
+            {
+              id: user.id,
+              name: user.name,
+              email: user.email,
+              createdAt: user.createdAt,
+              provider: (
+                await (
+                  await service.$context
+                ).internalAdapter.findAccounts(user.id)
+              )[0]?.providerId,
+            },
+            { headers: noStore },
+          );
+        if (resource === "exposure") {
+          const follows = await db
+            .collection("personal_following")
+            .find({ userId })
+            .toArray();
+          const a = await analyzeData();
+          const ids = follows.map((f) => Number(f.id));
+          const lists = await db
+            .collection("personal_watchlists")
+            .find({ userId })
+            .limit(100)
+            .toArray();
+          const traderIds = new Set(ids),
+            assetIds = new Set<number>();
+          for (const list of lists)
+            for (const entry of list.entries || []) {
+              if (entry.type === "trader") traderIds.add(Number(entry.id));
+              if (entry.type === "asset") assetIds.add(Number(entry.id));
+              if (entry.type === "theme")
+                for (const id of a.exposure.find((t) => t.theme === entry.id)
+                  ?.assets || [])
+                  assetIds.add(id);
+            }
+          const positions = a.raw.openPositions.filter(
+            (p) => traderIds.has(p.traderId) || assetIds.has(p.assetId),
+          );
+          const relevantAssets = new Set(positions.map((p) => p.assetId));
+          return Response.json(
+            {
+              followedTraders: ids.length,
+              themes: exposure(
+                { ...a.raw, openPositions: positions },
+                a.reputations,
+              ),
+              relevantPositions: positions.length,
+              correlations: a.correlations.filter(
+                (c) => relevantAssets.has(c.a) && relevantAssets.has(c.b),
+              ),
+              assetClasses: a.raw.assets
+                .filter((asset) => relevantAssets.has(asset.id))
+                .reduce<Record<string, number>>((result, asset) => {
+                  result[asset.resolvedAssetClass] =
+                    (result[asset.resolvedAssetClass] || 0) +
+                    positions.filter((p) => p.assetId === asset.id).length;
+                  return result;
+                }, {}),
+              unit: "counts of positions",
+            },
+            { headers: noStore },
+          );
+        }
+        if (resource === "notifications")
+          await refreshUserNotifications(db, userId, analyzeData);
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        const query = cursor ? { userId, id: { $gt: cursor } } : { userId };
+        const rows = await collection
+          .find(query, { projection: { _id: 0, userId: 0 } })
+          .sort({ id: 1 })
+          .limit(51)
+          .toArray();
+        let display = rows;
+        if (["following", "saved"].includes(resource)) {
+          const a = await analyzeData();
+          display = rows.map((row) => {
+            if (resource === "following") {
+              const rep = a.reputations.find(
+                  (r) => String(r.traderId) === row.id,
+                ),
+                trader = a.raw.traders.find((t) => String(t.id) === row.id);
+              return {
+                ...row,
+                name: trader?.name,
+                score: rep?.score,
+                calls: rep?.calls,
+                integrity: rep?.integrity,
+              };
+            }
+            const report = [...a.findings, ...a.alerts].find(
+              (f) => f.id === row.id,
+            );
+            return {
+              ...row,
+              title: row.context?.title || report?.title,
+              summary: row.context?.summary || report?.summary,
+              reportedAt: row.context?.at || report?.at,
+            };
+          });
+        }
+        return Response.json(
+          {
+            rows: display.filter((row) => row.inApp !== false).slice(0, 50),
+            next: rows.length > 50 ? rows[49].id : null,
+            ...(resource === "notifications"
+              ? {
+                  unread: await collection.countDocuments({
+                    userId,
+                    readAt: null,
+                    inApp: { $ne: false },
+                  }),
+                }
+              : {}),
+          },
+          { headers: noStore },
+        );
+      }
+      const body = await boundedJson(request);
+      if (resource === "terms") {
+        if (body.accept !== true) throw new Error("INVALID");
+        await db.collection("termsAcceptances").updateOne(
+          { userId, version: "2026-12-16" },
+          {
+            $setOnInsert: {
+              userId,
+              version: "2026-12-16",
+              documents: ["terms", "privacy"],
+              acceptedAt: new Date(),
+            },
+          },
+          { upsert: true },
+        );
+        return Response.json({ ok: true }, { headers: noStore });
+      }
+      if (resource === "profile") {
+        const name = z.string().trim().min(1).max(100).parse(body.name);
+        await (
+          await service.$context
+        ).internalAdapter.updateUser(userId, { name });
+      } else if (resource === "following" || resource === "saved") {
+        const id = z.string().min(1).max(200).parse(body.id);
+        if (request.method === "DELETE")
+          await collection.deleteOne({ userId, id });
+        else {
+          const a = await analyzeData();
+          if (
+            resource === "following"
+              ? !a.raw.traders.some((t) => String(t.id) === id)
+              : ![...a.findings, ...a.alerts].some((f) => f.id === id)
+          )
+            throw new Error("INVALID");
+          const report =
+            resource === "saved"
+              ? [...a.findings, ...a.alerts].find((f) => f.id === id)
+              : undefined;
+          await collection.updateOne(
+            { userId, id },
+            {
+              $setOnInsert: {
+                userId,
+                id,
+                createdAt: new Date(),
+                ...(report
+                  ? {
+                      context: {
+                        title: report.title,
+                        summary: report.summary,
+                        at: report.at,
+                      },
+                    }
+                  : {}),
+              },
+            },
+            { upsert: true },
+          );
+        }
+      } else if (resource === "watchlists") {
+        const id = body.id ? z.string().uuid().parse(body.id) : randomUUID();
+        if (request.method === "DELETE")
+          await collection.deleteOne({ userId, id });
+        else {
+          const name = z.string().trim().min(1).max(80).parse(body.name);
+          const entries = z
+            .array(
+              z.object({
+                type: z.enum(["trader", "asset", "theme"]),
+                id: z.string().min(1).max(120),
+              }),
+            )
+            .max(100)
+            .parse(body.entries || []);
+          const a = await analyzeData();
+          for (const e of entries) {
+            if (
+              (e.type === "trader" &&
+                !a.raw.traders.some((t) => String(t.id) === e.id)) ||
+              (e.type === "asset" &&
+                !a.raw.assets.some((t) => String(t.id) === e.id)) ||
+              (e.type === "theme" && !a.exposure.some((t) => t.theme === e.id))
+            )
+              throw new Error("INVALID");
+          }
+          const unique = [
+            ...new Map(entries.map((e) => [e.type + ":" + e.id, e])).values(),
+          ];
+          await collection.updateOne(
+            { userId, id },
+            {
+              $set: { name, entries: unique, updatedAt: new Date() },
+              $setOnInsert: { userId, id, createdAt: new Date() },
+            },
+            { upsert: !body.id },
+          );
+        }
+      } else if (resource === "notifications") {
+        if (body.all === true)
+          await collection.updateMany(
+            { userId },
+            { $set: { readAt: new Date() } },
+          );
+        else
+          await collection.updateOne(
+            { userId, id: z.string().max(200).parse(body.id) },
+            { $set: { readAt: new Date() } },
+          );
+      } else if (resource === "preferences") {
+        const preferences = z
+          .object({
+            categories: z
+              .array(
+                z.enum([
+                  "divergence",
+                  "consensus-break",
+                  "crowding",
+                  "reversal",
+                  "increase",
+                  "thesis",
+                  "outcome",
+                  "reputation",
+                  "security",
+                ]),
+              )
+              .max(9)
+              .optional(),
+            timezone: z
+              .string()
+              .max(80)
+              .refine((v) => {
+                try {
+                  new Intl.DateTimeFormat("en", { timeZone: v });
+                  return true;
+                } catch {
+                  return false;
+                }
+              }),
+            inApp: z.boolean(),
+            telegram: z.boolean(),
+            email: z.boolean(),
+            frequency: z.enum(["immediate", "daily", "weekly"]),
+            minimumReputation: z.number().min(0).max(100),
+            minimumDivergence: z.number().min(0).max(100),
+            quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+            quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+          })
+          .parse(body);
+        await collection.updateOne(
+          { userId, id: "default" },
+          {
+            $set: { ...preferences, updatedAt: new Date() },
+            $setOnInsert: { userId, id: "default" },
+          },
+          { upsert: true },
+        );
+      } else throw new Error("INVALID");
+      return Response.json({ ok: true }, { headers: noStore });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "";
+      const status =
+        reason === "UNAUTHORIZED"
+          ? 401
+          : reason === "FORBIDDEN"
+            ? 403
+            : reason === "TERMS_REQUIRED"
+              ? 409
+              : 400;
+      return Response.json(
+        {
+          error:
+            status === 409
+              ? "Accept the current terms to activate personal features"
+              : status === 401
+                ? "Sign in required"
+                : "Unable to complete request",
+        },
+        { status, headers: noStore },
+      );
+    }
+  };
+}

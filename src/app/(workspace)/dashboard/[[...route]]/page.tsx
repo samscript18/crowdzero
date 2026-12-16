@@ -1,4 +1,6 @@
-import { notFound } from "next/navigation";
+import { PersonalWorkspace } from "@/components/personal-workspace";
+import { userAccess } from "@/lib/user-access";
+import { notFound, redirect } from "next/navigation";
 import { analyze } from "@/lib/service";
 import { emptyRaw, type Analysis, type Window } from "@/lib/types";
 import Dashboard from "@/components/dashboard";
@@ -14,6 +16,22 @@ export async function generateMetadata({
   params: Promise<{ route?: string[] }>;
 }): Promise<Metadata> {
   const { route = [] } = await params;
+  if (
+    [
+      "account",
+      "settings",
+      "watchlist",
+      "following",
+      "my-exposure",
+      "saved",
+      "notifications",
+      "alerts",
+    ].includes(route[0])
+  )
+    return {
+      title: "Personal workspace",
+      robots: { index: false, follow: false },
+    };
   if (route[0] === "reports" && route[1]) {
     try {
       const a = await analyze(),
@@ -54,7 +72,33 @@ export default async function Page({
 }) {
   const { route = [] } = await params,
     q = await searchParams;
-  const page = route[0] ?? "overview";
+  const page =
+    route[0] === "settings"
+      ? "account"
+      : route[0] === "source-status"
+        ? "settings"
+        : (route[0] ?? "overview");
+  if (
+    [
+      "account",
+      "watchlist",
+      "following",
+      "my-exposure",
+      "saved",
+      "notifications",
+      "alerts",
+    ].includes(page) &&
+    route.length === 1
+  ) {
+    try {
+      await userAccess(page === "account");
+    } catch (error) {
+      if (error instanceof Error && error.message === "TERMS_REQUIRED")
+        redirect("/dashboard/account");
+      redirect("/login");
+    }
+    return <PersonalWorkspace page={page} />;
+  }
   if (
     ![
       "overview",

@@ -1,3 +1,4 @@
+import { deliverPersonalNotifications } from "../src/lib/personal-notifications";
 import { syncData } from "../src/lib/service";
 import { database } from "../src/lib/store";
 import { publishAlerts } from "../src/lib/integrations";
@@ -31,6 +32,7 @@ while (!stopped) {
             { status: "queued", receivedAt: { $lte: began } },
             { $set: { status: "processed", processedAt: new Date() } },
           );
+      await deliverPersonalNotifications();
       await publishAlerts();
       console.log("Sync complete", new Date().toISOString());
     }
