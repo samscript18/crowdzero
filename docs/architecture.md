@@ -1,0 +1,9 @@
+# Application architecture
+
+CROWDZERO remains a Next.js App Router fullstack app. The public site lives in `(marketing)`, authentication pages in `(auth)`, analytics in `(workspace)/dashboard` and operator pages in `(administration)/admin`. One root layout provides typography and global styles. Legacy analytic URLs redirect in Next configuration before page streaming; query parameters are preserved. Existing REST, MCP, report-card, cron and webhook contracts remain intact.
+
+`service.ts`, `engines.ts`, `materialized.ts` and `store.ts` retain the five engines and analytics persistence. Account writes never rewrite Centaur collections. Better Auth's MongoDB adapter reuses `database()` and the pooled driver connection. Browser sessions use Better Auth cookies; private handlers independently resolve the session, reload the user, reject suspension and scope queries by authenticated user ID. Administrator operations additionally read the stored role.
+
+The three private handler modules contain implementation logic; route files only export supported Next.js route symbols. Their factories allow isolated transport/database testing without production credentials. Shared request parsing reads bounded stream bytes. Personal responses use private no-store caching. Public REST/MCP code does not read personal collections.
+
+The persistent worker continues source reconciliation and existing publication delivery. Personal notification delivery is a separate opt-in function with its own disabled-by-default operator gate. Account-linked Telegram subscriptions are marked separately to avoid duplicate delivery through legacy subscriptions. Linked bot start/stop commands update account Telegram preferences. Source publication permission, identity login and notification consent remain separate controls.

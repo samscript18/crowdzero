@@ -43,3 +43,16 @@ Tool results include `asOf`, score window, coverage, uncertainty/proof values wh
 ## Agent adapters
 
 See [`../integrations/README.md`](../integrations/README.md) for elizaOS and Virtuals/GAME examples. Local SDK tests use controlled REST responses; deployment to hosted agent platforms must be verified separately.
+
+## Account and administration APIs
+
+The existing public REST and MCP contracts are unchanged. Personal data is served separately:
+
+- `/api/auth/*`: Better Auth handler, including email/password and registered Google/X callbacks. Unconfigured authentication returns unavailable.
+- `/api/user/following`, `/watchlists`, `/saved`, `/notifications`, `/preferences`, `/profile`, `/exposure`, `/summary`, `/terms`: replace each suffix beneath `/api/user`. GET reads owned records; supported POST/DELETE operations validate input and enforce ownership. Mutations require the configured application origin. List responses use `rows` and `next`; notifications also return an unread count.
+- `GET /api/account/export`: streamed JSON containing owned personal records, without authentication credentials or linking tokens.
+- `GET /api/account/sessions`: sanitized active session metadata.
+- `POST /api/account/revoke-sessions`, `/telegram-link`, `/telegram-disconnect`, `/delete`: each suffix follows `/api/account`. Deletion requires recent authentication and `confirm: "DELETE MY ACCOUNT"`.
+- `/api/administration/*`: independently role-checked operational APIs. See the administration guide for guarded mutation requirements.
+
+Private API responses use `Cache-Control: private, no-store`. Authentication failures, missing terms and invalid operations never grant public REST or MCP access to personal data.

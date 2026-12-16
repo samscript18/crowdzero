@@ -10,7 +10,7 @@ Requires Node.js 22.12+ and npm. The tested environment uses Node 26.
 2. Copy `.env.example` to `.env.local` **only if you do not already have a local environment file**.
 3. Set `CENTAUR_API_KEY` and `MONGODB_URI`. The database defaults to `crowdzero`.
 4. Obtain Centaur's written confirmation for the intended storage scope before ingestion. Then run `npm run sync` for the default 90-day history. Pagination may take several minutes; permission failures and truncated selections appear under Settings → Source coverage.
-5. Run `npm run dev` and open `http://localhost:3000`.
+5. Run `npm run dev` and open `http://localhost:3000`. The public website is `/`; analytics are under `/dashboard`.
 6. Run `npm run worker` in a separate terminal to reconcile signed webhook notifications and create hourly snapshots. Once daily it performs a full reconciliation.
 
 The web server displays an honest empty state before the initial sync. It never silently substitutes example traders, fabricated scores, or mock backtests. Without MongoDB, development can use the ignored `data/` JSON store; production requires MongoDB.
@@ -19,7 +19,7 @@ The web server displays an honest empty state before the initial sync. It never 
 
 | Surface      | Route                               | Function                                                                               |
 | ------------ | ----------------------------------- | -------------------------------------------------------------------------------------- |
-| Overview     | `/`                                 | Divergences, reputation leaders, consensus history, crowding and findings              |
+| Overview     | `/dashboard`                        | Divergences, reputation leaders, consensus history, crowding and findings              |
 | Traders      | `/traders`, `/traders/:id`          | Search, sorting, follows, scores, integrity, specialists and call evidence             |
 | Consensus    | `/consensus`, `/consensus/:assetId` | Raw, Centaur smart, reputation-weighted positioning and opposing theses                |
 | Exposure     | `/exposure`                         | Theme network, position concentration, My follows and measured correlations            |
@@ -29,7 +29,7 @@ The web server displays an honest empty state before the initial sync. It never 
 | Integrations | `/integrations`                     | MCP, REST and agent setup                                                              |
 | Settings     | `/settings`                         | Connections, channel status, protected sync and source completeness                    |
 
-All analytic pages support `?window=1D`, `7D`, or `30D`. Browser follow preferences persist in localStorage. Telegram follow preferences are stored separately in MongoDB. Framer Motion respects reduced-motion preferences; loading, retry, empty and success states are included. Recharts draws the real consensus, score and calibration histories.
+All analytic pages support `?window=1D`, `7D`, or `30D`. Signed-in follows, watchlists, bookmarks and alert preferences persist in MongoDB. Telegram bot subscriptions and account links are stored separately. See [account setup and verification](docs/accounts.md). Framer Motion respects reduced-motion preferences; loading, retry, empty and success states are included. Recharts draws the real consensus, score and calibration histories.
 
 ## Five engines
 
@@ -114,3 +114,13 @@ CROWDZERO is a Next.js full-stack application. API routes, webhooks, report-card
 ## X publishing
 
 X API v2 post creation and media upload use `X_USER_ACCESS_TOKEN` with `tweet.write` and `media.write`, as specified in the current X endpoint docs. OAuth 1.0a app/token credentials are not used for these v2 write endpoints. Publishing is gated by `PUBLISH_ALERTS=false`. To deliberately publish one stored divergence card after approval, see [X setup](docs/integration-setup.md#x).
+
+## SaaS accounts and public website
+
+The public product, methodology, developer, contact and legal pages share a responsive light interface. Legacy analytical links redirect into `/dashboard` and preserve query parameters; report cards and REST/MCP/webhook contracts keep their original URLs. `/dashboard/settings` contains personal account settings; source diagnostics remain at `/dashboard/source-status`.
+
+Better Auth 1.7.30 supplies email/password, Google and X identity flows through MongoDB. Providers cannot be linked or changed. Unconfigured methods are disabled. [Account configuration](docs/accounts.md) lists exact OAuth callbacks, Brevo setup, the new environment variables and verification boundaries. Legal drafts require operator details and qualified review.
+
+Private workspace features include persisted trader follows, watchlist CRUD, report bookmarks, derived exposure, notifications, preferences, account export/deletion and Telegram linking. `/admin` checks the stored ADMIN role for every operation. Operator-triggered sync additionally requires explicit environment authorization and a recorded Centaur permission reference. Alert suppression is honored by the existing delivery worker. New personal delivery is disabled by default and requires `PERSONAL_ALERT_DELIVERY_ENABLED=true` plus individual channel preferences. No publication or email delivery was performed during implementation.
+
+In environments that block Turbopack worker sockets, use `npm run build -- --webpack`; this produces the normal Next.js production app.

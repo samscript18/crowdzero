@@ -30,3 +30,11 @@ Pagination is bounded by per-resource page limits and an 850-request process bud
 ## Release gates
 
 Centaur written permission, correct production credentials, the chosen Vercel plan/schedule, public HTTPS webhook registration, real X write/media scopes, and explicit approval for any real post remain operator tasks. Public redistribution must stay disabled until Centaur confirms rights.
+
+## SaaS account release configuration
+
+Follow [accounts](accounts.md) for exact Google/X callback registration and Brevo sender verification. Set a stable `BETTER_AUTH_SECRET` of at least 32 random characters; `BETTER_AUTH_URL` must use the same HTTPS origin as `APP_URL`. Configure the existing MongoDB database and its network access. Missing identity or email credentials disable the corresponding methods.
+
+Deploy the Next.js web app and the existing persistent worker separately. Configure `TELEGRAM_BOT_USERNAME`, register the existing HTTPS Telegram webhook and preserve the webhook secret. Personal delivery additionally requires `PERSONAL_ALERT_DELIVERY_ENABLED=true` and user channel consent. Leave public and personal publication gates off during deployment verification. Existing cron and bearer-token integrations keep their original contracts.
+
+Before external release, complete live identity/email/webhook verification, approve source permissions and review legal drafts and retention. No live deployment, provider login, transactional email or social post was performed by this implementation. A webpack build is available with `npm run build -- --webpack` when local Turbopack worker sockets are blocked.
