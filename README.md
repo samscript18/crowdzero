@@ -39,7 +39,7 @@ All analytic pages support `?window=1D`, `7D`, or `30D`. Browser follow preferen
 4. **Proof:** next-call tests use scores based only on outcomes mature before that call. Reconstructed divergence tests replay past live entry events and compare both sides against the same position's direction-adjusted fixed-window return, with at most one qualifying sample per asset per day. Centaur baseline comparisons require preserved historical snapshots and marks. No current baseline is passed off as a historical signal. Misses and missing outcomes stay visible.
 5. **Intelligence:** divergences, consensus shifts, shared theme crowding, highly rated trader adds/reversals and ended theses backed by Verified traders. Every finding contains evidence identifiers.
 
-Read `/methodology` and `src/lib/engines.ts` for parameters. This implementation is an adaptation of the proposal, not an independently audited implementation of the Credence system. Consensus shares are a belief proxy, not probability estimates.
+Read `/methodology` and `src/lib/engines.ts` for parameters. This implementation is an adaptation of the proposal, not an independently audited implementation of the Credence system. Consensus shares are a belief proxy, not probability estimates. See [REST and MCP API documentation](docs/api.md) for endpoint schemas and limits.
 
 ## External data
 

@@ -91,6 +91,12 @@ test("public API validates horizons and protects mutations", async ({
     ).status(),
   ).toBe(401);
   expect((await request.get("/api/cron")).status()).toBe(401);
+  expect(
+    (await request.get("/api/v1/exposure?traderIds=1,not-an-id")).status(),
+  ).toBe(400);
+  expect(
+    (await request.get(`/api/v1/proof?assetId=${"9".repeat(30)}`)).status(),
+  ).toBe(400);
   const r = await request.get("/api/v1/status");
   expect(r.status()).toBe(200);
   expect((await r.json()).data.storage).toBe("mongodb");

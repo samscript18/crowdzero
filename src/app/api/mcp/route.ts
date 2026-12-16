@@ -55,15 +55,15 @@ export async function POST(request: Request) {
   register(
     "get_consensus",
     "Read raw and reputation-weighted consensus with thesis evidence.",
-    { asset: z.string(), window: w },
+    { asset: z.string().min(1).max(80), window: w },
   );
   register(
     "check_exposure",
     "Check theme overlap. Units are counts of positions.",
-    { traderIds: z.array(z.number().int().positive()) },
+    { traderIds: z.array(z.number().int().positive()).max(100) },
   );
   register("get_signal_record", "Read backtests, samples and uncertainty.", {
-    kind: z.string().optional(),
+    kind: z.string().max(80).optional(),
     window: w,
   });
   const transport = new WebStandardStreamableHTTPServerTransport({

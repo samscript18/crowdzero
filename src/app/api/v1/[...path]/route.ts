@@ -24,6 +24,11 @@ export async function GET(
         },
       );
     const { path } = await params;
+    if (path.some((part) => part.length > 160))
+      return NextResponse.json(
+        { error: "Path parameter too long" },
+        { status: 400 },
+      );
     const q = new URL(request.url).searchParams;
     const window = q.get("window") ?? "7D";
     if (!WINDOWS.includes(window as Window))
@@ -84,21 +89,39 @@ export async function GET(
         break;
       case "exposure": {
         const ids = q.get("traderIds");
+        const traderIds = ids === null ? undefined : ids.split(",");
+        if (
+          traderIds &&
+          (traderIds.length > 100 ||
+            traderIds.some((id) => !/^[1-9]\d*$/.test(id)))
+        )
+          return NextResponse.json(
+            {
+              error: "traderIds must contain at most 100 positive integer IDs",
+            },
+            { status: 400 },
+          );
         data = {
           units: "position counts",
-          themes: exposure(
-            a.raw,
-            a.reputations,
-            ids === null
-              ? undefined
-              : ids.split(",").filter(Boolean).map(Number),
-          ),
+          themes: exposure(a.raw, a.reputations, traderIds?.map(Number)),
           correlations: a.correlations,
         };
         break;
       }
       case "proof": {
         if (q.has("assetId") || q.has("theme")) {
+          const rawAssetId = q.get("assetId");
+          const assetId = rawAssetId === null ? undefined : Number(rawAssetId);
+          const theme = q.get("theme") ?? undefined;
+          if (
+            (rawAssetId !== null &&
+              (!Number.isSafeInteger(assetId) || assetId! < 1)) ||
+            (theme !== undefined && theme.length > 80)
+          )
+            return NextResponse.json(
+              { error: "Invalid proof scope" },
+              { status: 400 },
+            );
           const [raw, snapshots] = await Promise.all([
             readRaw(),
             readSnapshots(),
@@ -108,8 +131,8 @@ export async function GET(
             snapshots,
             a.alerts,
             window as Window,
-            q.has("assetId") ? Number(q.get("assetId")) : undefined,
-            q.get("theme") ?? undefined,
+            assetId,
+            theme,
           );
           data = { records: result.rows, calibration: result.calibration };
         } else data = { records: a.proof, calibration: a.calibration };

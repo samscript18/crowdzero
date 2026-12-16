@@ -60,6 +60,8 @@ Both adapters expose consensus, trader reputation, exposure and signal records. 
 
 elizaOS: import `createCrowdZeroPlugin({baseUrl})` in the consuming agent. Its plugin contract is checked against installed elizaOS 2.0.5. Virtuals: import `createVirtualsSdkTools(baseUrl)` from `integrations/virtuals/sdk.ts`. Tests construct a real GAME 0.1.14 worker and execute all four functions with controlled transport. See `integrations/README.md`. Hosted agent/platform verification is separate and requires the corresponding account and model environment.
 
+REST and MCP routes, query schemas, returned evidence fields and production rate limits are listed in [`api.md`](api.md).
+
 ## Permission and forward proof
 
 The draft in `docs/centaur-data-permission.md` is ready to send after review. Nothing has been sent, and permission is not assumed. Prospective alerts still need elapsed real time for 1D, 7D and 30D outcomes. Missing forward marks stay pending.
