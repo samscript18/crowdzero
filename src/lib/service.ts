@@ -1,3 +1,10 @@
+import {
+  durableSync,
+  syncNow,
+  syncEffect,
+  type SyncRuntime,
+  withDurableSync,
+} from "./durable-sync";
 import { requireCentaurPermission } from "./centaur-permission";
 import {
   readRaw,
@@ -110,14 +117,21 @@ export function syncData(full = false) {
   });
   return syncing;
 }
+export async function runDurableSync(runtime: SyncRuntime) {
+  requireCentaurPermission("ingest");
+  return withDurableSync(runtime, () => runSync(runtime.full));
+}
 async function runSync(full: boolean) {
-  const unlock = await acquireLock("centaur-sync", 3600);
+  // The durable workflow owns and renews the same cross-process sync lease.
+  const unlock = durableSync()
+    ? async () => {}
+    : await acquireLock("centaur-sync", 3600);
   try {
     resetRequestBudget();
-    const old = await readRaw(),
-      now = new Date().toISOString(),
+    const old = await readRaw(false, durableSync()?.baseMetadata),
+      now = syncNow(),
       historyStart =
-        old.historyStart ?? new Date(Date.now() - 90 * DAY).toISOString();
+        old.historyStart ?? new Date(Date.parse(now) - 90 * DAY).toISOString();
     const raw: RawData = { ...old, historyStart, coverage: [] };
     const attempt = async <T>(
       resource: string,
@@ -127,6 +141,8 @@ async function runSync(full: boolean) {
       try {
         apply(await fn());
       } catch (e) {
+        // A failed durable provider step must retry, not become a completed partial sync.
+        if (durableSync()) throw e;
         raw.coverage.push({
           resource,
           complete: false,
@@ -364,22 +380,33 @@ async function runSync(full: boolean) {
       },
     );
     raw.syncedAt = now;
-    await saveRaw(raw);
+    await syncEffect("commit-dataset", () => saveRaw(raw));
     invalidate();
-    await recordSignals(raw);
-    await materialize(raw);
+    for (const window of WINDOWS)
+      await syncEffect(`record-signals-${window}`, () =>
+        recordSignals(raw, [window], false),
+      );
+    await syncEffect("evaluate-alerts", () => evaluateAlerts());
+    for (const window of WINDOWS)
+      await syncEffect(`materialize-${window}`, () =>
+        materialize(raw, [window]),
+      );
     invalidate();
     return raw;
   } finally {
     await unlock();
   }
 }
-export async function recordSignals(raw: RawData) {
+export async function recordSignals(
+  raw: RawData,
+  windows: readonly Window[] = WINDOWS,
+  evaluate = true,
+) {
   requireCentaurPermission("store");
   const snapshots = await readSnapshots(),
     at = raw.syncedAt ?? new Date().toISOString();
   const pending: Alert[] = [];
-  for (const window of WINDOWS) {
+  for (const window of windows) {
     const reps = reputation(raw, window),
       cons = consensus(raw, reps);
     const marks = [
@@ -409,6 +436,7 @@ export async function recordSignals(raw: RawData) {
       cons,
       exposure(raw, reps),
       snapshots,
+      durableSync() ? Date.parse(at) : Date.now(),
     );
     for (const f of findings) {
       const evidenceEvent = raw.events.find((e) => e.id === f.eventId);
@@ -445,7 +473,7 @@ export async function recordSignals(raw: RawData) {
     }
   }
   await insertAlerts(pending);
-  await evaluateAlerts();
+  if (evaluate) await evaluateAlerts();
 }
 export async function evaluateAlerts() {
   requireCentaurPermission("store");

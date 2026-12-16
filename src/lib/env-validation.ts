@@ -118,6 +118,8 @@ export function environmentIssues(
     "CENTAUR_SYNC_AUTHORIZED",
     "CENTAUR_LOCAL_TESTING",
     "X_AUTH_REQUEST_EMAIL",
+    "BACKGROUND_JOBS_ENABLED",
+    "INNGEST_DEV",
   ])
     if (env[flag] !== undefined && !["true", "false"].includes(env[flag]!))
       issues.push(`${flag} must be true or false`);
@@ -125,6 +127,13 @@ export function environmentIssues(
     requireKeys(["CENTAUR_DATA_PERMISSION_REFERENCE"]);
   if (env.PERSONAL_ALERT_DELIVERY_ENABLED === "true")
     requireKeys(["APP_URL", "MONGODB_URI", "BETTER_AUTH_SECRET"]);
+  if (env.BACKGROUND_JOBS_ENABLED === "true") {
+    requireKeys(["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "MONGODB_URI"]);
+    if (env.CENTAUR_SYNC_AUTHORIZED !== "true")
+      issues.push("Background sync requires CENTAUR_SYNC_AUTHORIZED=true");
+  }
+  if (production && env.INNGEST_DEV === "true")
+    issues.push("INNGEST_DEV must be false in production");
   const operations = (env.CENTAUR_ALLOWED_OPERATIONS || "")
     .split(",")
     .map((s) => s.trim())

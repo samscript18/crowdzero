@@ -154,9 +154,11 @@ export function AdminWorkspace({ section }: { section: string }) {
               body: JSON.stringify({ confirm: "SYNC" }),
             });
             setMessage(
-              r.ok
-                ? "Synchronization completed."
-                : "Synchronization was rejected or failed.",
+              r.status === 202
+                ? "Data update queued. Check Inngest for progress."
+                : r.ok
+                  ? "Synchronization completed."
+                  : "Synchronization was rejected or failed.",
             );
             void load();
           }}

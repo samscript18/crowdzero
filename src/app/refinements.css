@@ -1599,3 +1599,26 @@ button:disabled {
     padding: 9px 10px;
   }
 }
+.correlation-period-control .select {
+  min-width: 130px;
+  margin: 0;
+  font-size: 12px;
+}
+.correlation-period-note {
+  padding: 0 26px 16px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+@media (max-width: 520px) {
+  .correlation-period-control {
+    width: 100%;
+  }
+  .correlation-period-control .select {
+    width: 100%;
+  }
+  .correlation-period-note {
+    padding: 0 22px 16px;
+  }
+}

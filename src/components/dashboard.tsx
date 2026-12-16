@@ -6,12 +6,16 @@ import {
   findingLabel,
   positionLabel,
 } from "@/lib/display-copy";
+import {
+  CORRELATION_PERIODS,
+  correlationPeriod,
+} from "@/lib/correlation-period";
 import { EntityAvatar } from "./entity-avatar";
 import { Pagination } from "./pagination";
 import { RefreshButton } from "./refresh-button";
 import { ArrowLeft, Bookmark, BookmarkCheck } from "lucide-react";
 import { WorkspaceContext } from "./workspace-context";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import Link from "next/link";
 import { Empty, Panel, Stat } from "./workspace-components";
 import { useWorkspace } from "./workspace-shell";
@@ -355,7 +359,16 @@ export default function Dashboard({
     [origin, setOrigin] = useState("https://your-deployment.example");
   useEffect(() => {
     setPages({});
-  }, [page, detail, search, filter, sort, scope, a.window]);
+  }, [
+    page,
+    detail,
+    search,
+    filter,
+    sort,
+    scope,
+    a.window,
+    query.get("correlationDays"),
+  ]);
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
@@ -1274,6 +1287,10 @@ export default function Dashboard({
       </Panel>
     );
   }
+  const [correlationPending, startCorrelationTransition] = useTransition();
+  const selectedCorrelationPeriod = correlationPeriod(
+    query.get("correlationDays"),
+  );
   function exposurePage() {
     const total = exp.reduce((s, x) => s + x.positions, 0),
       top = exp[0];
@@ -1407,8 +1424,51 @@ export default function Dashboard({
         )}
         <Panel
           title="Which assets move together"
-          subtitle="Compare daily price changes over the last 90 days."
+          subtitle={`Compare daily price changes over ${selectedCorrelationPeriod.label.toLowerCase()}.`}
+          action={
+            <label className="correlation-period-control">
+              <span className="sr-only">Comparison period</span>
+              <select
+                className="select"
+                aria-label="Comparison period"
+                value={selectedCorrelationPeriod.days}
+                disabled={correlationPending}
+                onChange={(event) => {
+                  const next = new URLSearchParams(query.toString());
+                  next.set("correlationDays", event.target.value);
+                  setPages((old) => ({ ...old, correlations: 1 }));
+                  startCorrelationTransition(() =>
+                    router.replace(`${pathname}?${next}`, { scroll: false }),
+                  );
+                }}
+              >
+                {CORRELATION_PERIODS.map((period) => (
+                  <option key={period.days} value={period.days}>
+                    {period.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          }
         >
+          {correlationPending && (
+            <p className="correlation-period-note" role="status">
+              Updating comparison…
+            </p>
+          )}
+          {selectedCorrelationPeriod.days <= 30 && (
+            <p className="correlation-period-note">
+              Short periods use fewer daily observations and can change sharply.
+              At least {selectedCorrelationPeriod.minimum} matching price
+              changes are required.
+            </p>
+          )}
+          {selectedCorrelationPeriod.days === 365 && (
+            <p className="correlation-period-note">
+              Uses available price history within the last year. Some assets may
+              have less history; check the observation count.
+            </p>
+          )}
           {a.correlations.length ? (
             <div className="table-scroll">
               <table>
@@ -1437,7 +1497,7 @@ export default function Dashboard({
           ) : (
             <Empty
               title="Not enough price history to compare yet"
-              text="We need at least 30 matching daily price changes for two assets before we can compare them. An administrator can check the latest price update or any connection issues."
+              text={`We need at least ${selectedCorrelationPeriod.minimum} matching daily price changes for two assets within this period. Try a longer range. An administrator can check the latest price update or any connection issues.`}
               action={
                 user?.role === "ADMIN" ? (
                   <Link className="button" href="/dashboard/source-status">

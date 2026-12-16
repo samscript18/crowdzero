@@ -1,3 +1,4 @@
+import { inngest, backgroundJobsEnabled } from "@/inngest/client";
 import {
   requireCentaurPermission,
   CentaurPermissionError,
@@ -40,6 +41,17 @@ export async function POST(r: Request) {
     if (body.test) return Response.json({ received: true, test: true });
     requireCentaurPermission("ingest");
     const fresh = await claimWebhook(body.id, body);
+    if (fresh && backgroundJobsEnabled()) {
+      try {
+        await inngest.send({
+          id: `centaur-webhook:${body.id}`,
+          name: "crowdzero/sync.requested",
+          data: {},
+        });
+      } catch {
+        /* Receipt is durable in MongoDB; the scheduled scan will recover it. */
+      }
+    }
     return Response.json({ received: true, duplicate: !fresh, queued: fresh });
   } catch (error) {
     if (error instanceof CentaurPermissionError)

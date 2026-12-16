@@ -49,6 +49,12 @@ export function AccountSettings({
     window.history.replaceState(null, "", `#account-${tab}`);
   }
 
+  const [termsAccepted, setTermsAccepted] = useState(
+    profile.termsAccepted === true,
+  );
+  useEffect(() => {
+    setTermsAccepted(profile.termsAccepted === true);
+  }, [profile.termsAccepted]);
   const [telegramConnected, setTelegramConnected] = useState<boolean | null>(
     typeof profile.telegramConnected === "boolean"
       ? profile.telegramConnected
@@ -116,6 +122,10 @@ export function AccountSettings({
         return true;
       }
       if (path === "/api/account/revoke-session") await loadSessions();
+      if (path === "/api/user/terms") {
+        setTermsAccepted(true);
+        await refreshIdentity();
+      }
       if (path === "/api/account/telegram-disconnect")
         setTelegramConnected(false);
       if (result.url) {
@@ -192,6 +202,33 @@ export function AccountSettings({
         <p className="status-strip" role="status">
           {message}
         </p>
+      )}
+      {profile.termsAccepted !== undefined && !termsAccepted && (
+        <section className="status-strip" aria-labelledby="alert-terms-title">
+          <h3 id="alert-terms-title">Personal alert delivery is paused</h3>
+          <p>
+            Review and accept the current{" "}
+            <Link href="/terms">Terms of Service</Link> and{" "}
+            <Link href="/privacy">Privacy Policy</Link> to receive email and
+            Telegram alerts. Your follows and saved items remain available.
+          </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void post("/api/user/terms", { accept: true });
+            }}
+          >
+            <label className="signup-consent">
+              <input type="checkbox" required disabled={busy} /> I accept the
+              current Terms of Service and acknowledge the Privacy Policy.
+            </label>
+            <button className="button" disabled={busy}>
+              {pendingAction === "/api/user/terms"
+                ? "Saving…"
+                : "Save acceptance"}
+            </button>
+          </form>
+        </section>
       )}
       <div
         id="account-profile"

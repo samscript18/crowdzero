@@ -1,3 +1,4 @@
+import { durableSync, syncDataStep, syncNow } from "./durable-sync";
 import { z } from "zod";
 import type { Asset, PricePoint } from "./types";
 
@@ -67,7 +68,7 @@ export function parseDailyPrices(
       !Number.isFinite(Date.parse(v.datetime)) ||
       new Date(v.datetime).toISOString().slice(0, 10) !== v.datetime ||
       v.datetime >= today ||
-      Date.parse(v.datetime) < now - 100 * 86400000 ||
+      Date.parse(v.datetime) < now - 400 * 86400000 ||
       seen.has(v.datetime)
     )
       return [];
@@ -80,11 +81,12 @@ export async function fetchTwelveHistory(
   mapping: MarketMapping[string],
   key: string,
   fetcher: typeof fetch = fetch,
+  now = Date.now(),
 ) {
   const url = new URL("https://api.twelvedata.com/time_series");
   url.searchParams.set("symbol", mapping.symbol);
   url.searchParams.set("interval", "1day");
-  url.searchParams.set("outputsize", "100");
+  url.searchParams.set("outputsize", "400");
   url.searchParams.set("timezone", "UTC");
   url.searchParams.set("apikey", key);
   if (mapping.exchange) url.searchParams.set("exchange", mapping.exchange);
@@ -98,7 +100,7 @@ export async function fetchTwelveHistory(
     throw new Error(
       `Market provider rejected request (${Number(body.code) || "unknown"}); check plan, symbol and request allowance`,
     );
-  return parseDailyPrices(body, assetId, mapping);
+  return parseDailyPrices(body, assetId, mapping, now);
 }
 export async function refreshMarketHistory(
   assets: Asset[],
@@ -133,13 +135,25 @@ export async function refreshMarketHistory(
       errors.push(`Unknown Centaur asset ID ${id}`);
       continue;
     }
-    if (i) await pause(8000);
     try {
-      const rows = await fetchTwelveHistory(assetId, mapping, key, fetcher);
+      const rows = await syncDataStep(
+        `market:${assetId}:${JSON.stringify(mapping)}`,
+        async () => {
+          if (i) await pause(8000);
+          return fetchTwelveHistory(
+            assetId,
+            mapping,
+            key,
+            fetcher,
+            Date.parse(syncNow()),
+          );
+        },
+      );
       if (!rows.length)
         throw new Error("No completed daily bars were returned");
       for (const p of rows) prices.set(`${p.assetId}:${p.date}`, p);
     } catch (e) {
+      if (durableSync()) throw e;
       errors.push(
         `Asset ${id}: ${e instanceof Error ? e.message : "History unavailable"}`,
       );

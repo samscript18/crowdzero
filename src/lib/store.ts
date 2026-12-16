@@ -65,13 +65,21 @@ async function updateLocal(fn: (s: State) => void) {
     });
   await writes;
 }
-export async function readRaw(analyticsOnly = false): Promise<RawData> {
+export async function readRaw(
+  analyticsOnly = false,
+  pinnedMetadata?: Record<string, unknown>,
+): Promise<RawData> {
   requireCentaurPermission("analyze");
   const db = await database();
   if (!db) return (await local()).raw;
-  const meta = await db
-    .collection("metadata")
-    .findOne({ _id: "sync" as never });
+  const meta = pinnedMetadata
+    ? (pinnedMetadata as {
+        generation?: string;
+        syncedAt?: string;
+        historyStart?: string;
+        coverage?: RawData["coverage"];
+      })
+    : await db.collection("metadata").findOne({ _id: "sync" as never });
   const raw = emptyRaw();
   if (!meta) return raw;
   await Promise.all(

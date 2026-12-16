@@ -18,7 +18,10 @@ import {
 } from "./types";
 
 /** Persist read models so requests do not download the ingestion history from Atlas. */
-export async function materialize(raw: RawData) {
+export async function materialize(
+  raw: RawData,
+  windows: readonly Window[] = WINDOWS,
+) {
   requireCentaurPermission("store");
   const db = await database();
   if (!db) return;
@@ -26,7 +29,7 @@ export async function materialize(raw: RawData) {
     readSnapshots(),
     readAlerts(),
   ]);
-  for (const window of WINDOWS) {
+  for (const window of windows) {
     const reps = reputation(raw, window),
       cons = consensus(raw, reps),
       exp = exposure(raw, reps),

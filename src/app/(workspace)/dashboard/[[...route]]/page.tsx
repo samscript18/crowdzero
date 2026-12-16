@@ -1,3 +1,5 @@
+import { correlations } from "@/lib/themes";
+import { correlationPeriod } from "@/lib/correlation-period";
 import { headers } from "next/headers";
 import {
   requireCentaurPermission,
@@ -152,6 +154,14 @@ async function Page({
   try {
     requireCentaurPermission("distribute");
     analysis = await analyze(window);
+    if (page === "exposure") {
+      const raw = await readRaw();
+      const period = correlationPeriod(q.correlationDays);
+      analysis = {
+        ...analysis,
+        correlations: correlations(raw.prices, Date.now(), period),
+      };
+    }
     if (page === "proof" && (q.assetId || q.theme)) {
       const [raw, snapshots] = await Promise.all([readRaw(), readSnapshots()]);
       const p = scopedProof(

@@ -1,3 +1,4 @@
+import { inngest, backgroundJobsEnabled } from "@/inngest/client";
 import { publishingConnectionStatus } from "./x-publishing-connection";
 import { requireCentaurPermission } from "./centaur-permission";
 import { ObjectId } from "mongodb";
@@ -46,6 +47,23 @@ export function createAdministrationHandler(
             createdAt: new Date(),
           });
           try {
+            if (backgroundJobsEnabled()) {
+              const queued = await inngest.send({
+                name: "crowdzero/sync.requested",
+                data: { force: true, full: body.full === true },
+              });
+              await db.collection("adminAuditLogs").insertOne({
+                actorId: user.id,
+                action: "sync",
+                state: "queued",
+                eventIds: queued.ids,
+                createdAt: new Date(),
+              });
+              return Response.json(
+                { queued: true, ids: queued.ids },
+                { status: 202, headers },
+              );
+            }
             const result = await syncData(body.full === true);
             await db.collection("adminAuditLogs").insertOne({
               actorId: user.id,

@@ -1,3 +1,4 @@
+import { syncDataStep } from "./durable-sync";
 import { requireCentaurPermission } from "./centaur-permission";
 import type { RawData } from "./types";
 type Page<T> = {
@@ -23,6 +24,15 @@ let requests = 0;
 export async function centaur<T = Record<string, unknown>>(
   path: string,
   params: Record<string, string | number | undefined> = {},
+): Promise<Page<T>> {
+  requireCentaurPermission("ingest");
+  return syncDataStep(`centaur:${path}:${JSON.stringify(params)}`, () =>
+    requestCentaur<T>(path, params),
+  );
+}
+async function requestCentaur<T>(
+  path: string,
+  params: Record<string, string | number | undefined>,
 ): Promise<Page<T>> {
   requireCentaurPermission("ingest");
   const key = process.env.CENTAUR_API_KEY;
@@ -91,6 +101,9 @@ export async function pages<T>(
 }
 export async function optionalFeed<T>(url: string | undefined): Promise<T[]> {
   if (!url) return [];
+  return syncDataStep(`feed:${url}`, () => fetchOptionalFeed<T>(url));
+}
+async function fetchOptionalFeed<T>(url: string): Promise<T[]> {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:")
     throw new Error("External feeds require HTTPS");

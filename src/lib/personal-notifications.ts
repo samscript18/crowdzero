@@ -145,15 +145,20 @@ export function isQuietTime(
     return true;
   }
 }
-export async function deliverPersonalNotifications() {
+export async function deliverPersonalNotifications({
+  userId,
+  maxAttempts = Number.POSITIVE_INFINITY,
+  deadline = Number.POSITIVE_INFINITY,
+}: { userId?: string; maxAttempts?: number; deadline?: number } = {}) {
   if (process.env.PERSONAL_ALERT_DELIVERY_ENABLED !== "true") return 0;
   requireCentaurPermission("publish");
   const db = await database();
   if (!db) return 0;
   let delivered = 0;
+  let attempts = 0;
   for await (const preference of db
     .collection("personal_preferences")
-    .find({ id: "default" })
+    .find({ id: "default", ...(userId ? { userId } : {}) })
     .batchSize(100)) {
     if (
       !(await db
@@ -190,9 +195,18 @@ export async function deliverPersonalNotifications() {
       Date.now() - new Date(preference.lastDeliveryAt).getTime() < interval
     )
       continue;
+    const channels = ["email", "telegram"].filter(
+      (channel) => preference[channel] === true,
+    );
+    if (!channels.length) continue;
     const pending = await db
       .collection("personal_notifications")
-      .find({ userId: preference.userId })
+      .find({
+        userId: preference.userId,
+        $or: channels.map((channel) => ({
+          [`delivery_${channel}`]: { $exists: false },
+        })),
+      })
       .sort({ createdAt: -1 })
       .limit(50)
       .toArray();
@@ -200,6 +214,9 @@ export async function deliverPersonalNotifications() {
       for (const channel of ["email", "telegram"]) {
         if (preference[channel] !== true) continue;
         const key = `delivery_${channel}`;
+        if (n[key] !== undefined) continue;
+        if (attempts >= maxAttempts || Date.now() >= deadline) return delivered;
+        attempts++;
         const claimed = await db
           .collection("personal_notifications")
           .updateOne(
@@ -233,6 +250,7 @@ export async function deliverPersonalNotifications() {
             .updateOne({ _id: n._id }, { $set: { [key]: "unknown" } });
         }
       }
+    if (Number.isFinite(maxAttempts) && pending.length >= 50) continue;
     await db
       .collection("personal_preferences")
       .updateOne(

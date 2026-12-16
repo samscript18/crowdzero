@@ -268,12 +268,14 @@ async function sendStoredX(
     throw error;
   }
 }
-export async function publishAlerts() {
+export async function publishAlerts(
+  bounds: { maxAttempts?: number; deadline?: number } = {},
+) {
   if (process.env.PUBLISH_ALERTS !== "true") return { enabled: false, sent: 0 };
   requireCentaurPermission("publish");
   const unlock = await acquireLock("alert-publication", 3600);
   try {
-    return await deliverAlerts();
+    return await deliverAlerts(bounds);
   } finally {
     await unlock();
   }
@@ -282,6 +284,8 @@ export async function deliverAlerts({
   loadDatabase = database,
   loadAlerts = readAlerts,
   sendX = sendStoredX,
+  maxAttempts = Number.POSITIVE_INFINITY,
+  deadline = Number.POSITIVE_INFINITY,
 } = {}) {
   requireCentaurPermission("publish");
   const db = await loadDatabase();
@@ -297,6 +301,7 @@ export async function deliverAlerts({
     .find({ active: true })
     .toArray();
   let sent = 0;
+  let attempts = 0;
   for (const a of alerts) {
     if (
       await db
@@ -324,6 +329,9 @@ export async function deliverAlerts({
         )
       )
         continue;
+      if (attempts >= maxAttempts || Date.now() >= deadline)
+        return { enabled: true, sent };
+      attempts++;
       a.deliveries = {
         ...a.deliveries,
         [key]: { status: "sending", at: new Date().toISOString() },
@@ -359,6 +367,25 @@ export async function deliverAlerts({
       !!process.env.X_USER_ACCESS_TOKEN ||
       process.env.X_PUBLISH_AUTH_MODE === "oauth1";
     if (xConfigured && a.kind === "divergence") {
+      if (Number.isFinite(maxAttempts)) {
+        const prior = await db
+          .collection("x_publications")
+          .findOne({ alertId: a.id });
+        if (
+          ["sent", "sending", "unknown", "failed"].includes(
+            prior?.status || "",
+          ) ||
+          ["sent", "sending", "unknown", "failed"].includes(
+            a.deliveries?.x?.status || "",
+          )
+        )
+          continue;
+        if (prior?.retryAt && new Date(prior.retryAt).getTime() > Date.now())
+          continue;
+      }
+      if (attempts >= maxAttempts || Date.now() >= deadline)
+        return { enabled: true, sent };
+      attempts++;
       try {
         const result = await sendX(db, a);
         if (

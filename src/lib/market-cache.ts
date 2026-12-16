@@ -1,3 +1,4 @@
+import { syncDataStep, syncNow, syncEffect } from "./durable-sync";
 import {
   centaurPermission,
   requireCentaurPermission,
@@ -17,11 +18,15 @@ export async function cachedMarketHistory(
     signature = createHash("sha256")
       .update(JSON.stringify(Object.entries(mappings).sort()))
       .digest("hex"),
-    day = new Date().toISOString().slice(0, 10),
+    day = syncNow().slice(0, 10),
     db = await database();
-  const cached = await db
-    ?.collection("market_cache")
-    .findOne({ _id: "twelve-data" as never, signature, day });
+  const cached = await syncDataStep(
+    "market-cache-read",
+    async () =>
+      (await db
+        ?.collection("market_cache")
+        .findOne({ _id: "twelve-data" as never, signature, day })) || null,
+  );
   if (cached && Array.isArray(cached.prices)) {
     const prices = new Map(previous.map((p) => [`${p.assetId}:${p.date}`, p]));
     for (const p of cached.prices as PricePoint[])
@@ -30,12 +35,14 @@ export async function cachedMarketHistory(
   }
   const result = await refreshMarketHistory(assets, previous);
   if (!result.errors.length && result.requested && db)
-    await db
-      .collection("market_cache")
-      .updateOne(
-        { _id: "twelve-data" as never },
-        { $set: { signature, day, prices: result.prices } },
-        { upsert: true },
-      );
+    await syncEffect("market-cache-write", async () => {
+      await db!
+        .collection("market_cache")
+        .updateOne(
+          { _id: "twelve-data" as never },
+          { $set: { signature, day, prices: result.prices } },
+          { upsert: true },
+        );
+    });
   return result;
 }

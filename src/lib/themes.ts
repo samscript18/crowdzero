@@ -259,6 +259,7 @@ export function pearson(a: number[], b: number[]) {
 export function correlations(
   prices: PricePoint[],
   now = Date.now(),
+  options?: { days: number; minimum: number },
 ): Correlation[] {
   const maps = new Map<number, Map<string, number>>();
   for (const p of prices) {
@@ -266,7 +267,7 @@ export function correlations(
       !Number.isFinite(p.close) ||
       p.close <= 0 ||
       Date.parse(p.date) > now ||
-      Date.parse(p.date) < now - 92 * 86400000
+      Date.parse(p.date) < now - (options ? options.days + 7 : 92) * 86400000
     )
       continue;
     if (!maps.has(p.assetId)) maps.set(p.assetId, new Map());
@@ -276,11 +277,14 @@ export function correlations(
   for (const [id, map] of maps) {
     const dates = [...map.keys()].sort(),
       r = new Map<string, number>();
-    for (let i = 1; i < dates.length; i++)
+    for (let i = 1; i < dates.length; i++) {
+      if (options && Date.parse(dates[i]) < now - options.days * 86400000)
+        continue;
       r.set(
         `${dates[i - 1]}:${dates[i]}`,
         Math.log(map.get(dates[i])! / map.get(dates[i - 1])!),
       );
+    }
     returns.set(id, r);
   }
   const out: Correlation[] = [];
@@ -290,7 +294,7 @@ export function correlations(
       const a = returns.get(ids[i])!,
         b = returns.get(ids[j])!,
         dates = [...a.keys()].filter((d) => b.has(d));
-      if (dates.length < 30) continue;
+      if (dates.length < (options?.minimum ?? 30)) continue;
       const value = pearson(
         dates.map((d) => a.get(d)!),
         dates.map((d) => b.get(d)!),

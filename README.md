@@ -11,7 +11,7 @@ Requires Node.js 22.12+ and npm. The tested environment uses Node 26.
 3. Set `CENTAUR_API_KEY` and `MONGODB_URI`. The database defaults to `crowdzero`.
 4. Obtain Centaur's written confirmation for the intended storage scope before ingestion. Then run `npm run sync` for the default 90-day history. Pagination may take several minutes; permission failures and truncated selections appear under Settings → Source coverage.
 5. Run `npm run dev` and open `http://localhost:3000`. The public website is `/`; analytics are under `/dashboard`.
-6. Run `npm run worker` in a separate terminal to reconcile signed webhook notifications and create hourly snapshots. Once daily it performs a full reconciliation.
+6. For Vercel Hobby, connect [Inngest](docs/inngest.md) to run scheduled updates and notifications without a separate worker. The optional `npm run worker` remains available for traditional hosting.
 
 The web server displays an honest empty state before the initial sync. It never silently substitutes example traders, fabricated scores, or mock backtests. Without MongoDB, development can use the ignored `data/` JSON store; production requires MongoDB.
 
@@ -71,7 +71,7 @@ Tools: `get_trader_score`, `get_consensus`, `check_exposure`, `get_signal_record
 
 - Centaur receiver: `POST /api/webhooks/centaur`. Configure `CENTAUR_WEBHOOK_SECRET`. Raw-body HMAC-SHA256, constant-time comparison, 300-second timestamp tolerance, duplicate event IDs and durable queueing are implemented. Register the HTTPS endpoint in Centaur Settings; this repository does not register it automatically.
 - Telegram receiver: `POST /api/webhooks/telegram`. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`, and register it with Telegram using `secret_token`. Commands: `/start`, `/stop`, `/list`, `/follow trader 123`, `/follow asset 1`, `/follow theme Theme name`, `/unfollow ...`, `/score 123`, `/consensus BTC`.
-- `npm run worker`: runs continuous reconciliation and delivery. Host it on a persistent Node service, independently of Vercel's web functions.
+- Vercel + Inngest: deploy `/api/inngest` with the app and follow [setup](docs/inngest.md). The continuous `npm run worker` is an alternative for traditional hosting, not required on Vercel.
 - Syncs also persist MongoDB read models and per-trader score histories. Page requests read these compact results; profile and report evidence is hydrated on demand. `npm run materialize` rebuilds those results from already-synced history without calling Centaur.
 - `GET /api/cron`: alternative scheduled sync, authenticated by `Authorization: Bearer CRON_SECRET`. A platform with a five-minute function timeout may be too short for the initial historical backfill; perform that with the CLI worker.
 - `POST /api/admin/sync`: requires `Authorization: Bearer ADMIN_TOKEN`. `?full=true` requests full reconciliation.
@@ -101,7 +101,7 @@ Live verification on 13 December 2026 synced 731 traders, 18,082 events and 1,72
 
 ## Deployment and limits
 
-Deploy Next.js to Vercel with MongoDB Atlas secrets, and run the Node worker on a persistent host. Atlas network access and the database user must permit the deployment environment. No cloud deployment was performed by this build.
+Deploy Next.js to Vercel with MongoDB Atlas secrets and connect [Inngest](docs/inngest.md) for background jobs. No separate worker host is required. Atlas network access and the database user must permit the deployment environment. No cloud deployment was performed by this build.
 
 Centaur pagination has a bounded request budget. Partial selections and unavailable scopes remain labelled in coverage. Historical entry crowd reconstruction is left-censored by the retrieved event range and later source corrections. Backtests from reconstructed history are weaker evidence than the timestamped forward record. Source licensing and permission to store/republish derived data still need confirmation from Centaur before public launch.
 

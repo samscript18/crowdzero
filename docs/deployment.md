@@ -1,5 +1,7 @@
 # Deployment
 
+For the Vercel Hobby deployment, use [Vercel + Inngest](inngest.md). The Inngest setup replaces the separately hosted worker and Vercel-native cron scheduling described in the legacy options below. Do not run both schedulers.
+
 CROWDZERO stays a single Next.js 16 full-stack application. Deploy the existing repository to Vercel and connect MongoDB Atlas; do not deploy the application until Centaur confirms the allowed data storage and public-derivative scope in writing.
 
 ## Configure
@@ -35,6 +37,6 @@ Centaur written permission, correct production credentials, the chosen Vercel pl
 
 Follow [accounts](accounts.md) for exact Google/X callback registration and Brevo sender verification. Set a stable `BETTER_AUTH_SECRET` of at least 32 random characters; `BETTER_AUTH_URL` must use the same HTTPS origin as `APP_URL`. Configure the existing MongoDB database and its network access. Missing identity or email credentials disable the corresponding methods.
 
-Deploy the Next.js web app and the existing persistent worker separately. Configure `TELEGRAM_BOT_USERNAME`, register the existing HTTPS Telegram webhook and preserve the webhook secret. Personal delivery additionally requires `PERSONAL_ALERT_DELIVERY_ENABLED=true` and user channel consent. Leave public and personal publication gates off during deployment verification. Existing cron and bearer-token integrations keep their original contracts.
+Deploy the Next.js web app with `/api/inngest` and follow [Inngest setup](inngest.md); a separately hosted worker is optional for traditional hosting. Configure `TELEGRAM_BOT_USERNAME`, register the existing HTTPS Telegram webhook and preserve the webhook secret. Personal delivery additionally requires `PERSONAL_ALERT_DELIVERY_ENABLED=true` and user channel consent. Leave public and personal publication gates off during deployment verification. Existing cron and bearer-token integrations keep their original contracts.
 
 Before external release, complete live identity/email/webhook verification, approve source permissions and review legal drafts and retention. No live deployment, provider login, transactional email or social post was performed by this implementation. `npm run build` now runs the verified `next build --webpack` command and is explicitly selected in `vercel.json`. Run `npm run release:check` with production environment values, and use `/api/health?ready=1` for readiness. See [targeted corrections](final-corrections.md) for the mandatory runtime source-permission scopes.
