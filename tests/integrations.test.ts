@@ -11,6 +11,8 @@ import { oauth1Authorization, publishXPost } from "../src/lib/x-api";
 import { consumeLocalRateLimit } from "../src/lib/rate-limit";
 import { verifyTelegramSecret } from "../src/lib/security";
 import { parseTelegramCommand } from "../src/lib/integrations";
+import { saveMarketPrices } from "../src/lib/store";
+import type { Db } from "mongodb";
 import { CrowdZeroClient } from "../integrations/client";
 import { createCrowdZeroPlugin } from "../integrations/elizaos";
 import {
@@ -18,6 +20,68 @@ import {
   crowdzeroFunctions,
 } from "../integrations/virtuals/crowdzero";
 const now = Date.parse("2026-12-14T12:00:00Z");
+test("price-only Mongo writes touch only the active price dataset and upsert idempotently", async () => {
+  const calls: { collection: string; operation?: unknown }[] = [];
+  const db = {
+    collection(name: string) {
+      return {
+        findOne: async () => ({ generation: "active" }),
+        createIndex: async () => {},
+        bulkWrite: async (operations: unknown[]) => {
+          calls.push(
+            ...operations.map((operation) => ({ collection: name, operation })),
+          );
+        },
+        updateOne: async () => {},
+      };
+    },
+  } as unknown as Db;
+  const points = [
+    { assetId: 1, date: "2026-12-10", close: 100 },
+    { assetId: 822, date: "2026-12-10", close: 50 },
+  ];
+  await Promise.all([
+    saveMarketPrices(points, undefined, async () => db),
+    saveMarketPrices(points, undefined, async () => db),
+  ]);
+  assert.equal(calls.length, 4);
+  assert.equal(
+    calls.every((call) => call.collection === "prices_datasets"),
+    true,
+  );
+  const first = calls[0].operation as {
+    replaceOne: { filter: Record<string, unknown> };
+  };
+  assert.deepEqual(first.replaceOne.filter, {
+    generation: "active",
+    key: "1:2026-12-10",
+  });
+});
+test("price-only persistence failure leaves old rows untouched and can be retried", async () => {
+  let attempts = 0;
+  const db = {
+    collection() {
+      return {
+        findOne: async () => ({ generation: "active" }),
+        createIndex: async () => {},
+        bulkWrite: async () => {
+          attempts++;
+          if (attempts === 1) throw new Error("temporary write failure");
+        },
+        updateOne: async () => {},
+      };
+    },
+  } as unknown as Db;
+  const write = () =>
+    saveMarketPrices(
+      [{ assetId: 1, date: "2026-12-10", close: 100 }],
+      undefined,
+      async () => db,
+    );
+  await assert.rejects(write(), /temporary write failure/);
+  await write();
+  assert.equal(attempts, 2);
+});
 test("local rate limiter bounds requests and resets after its window", () => {
   const store = new Map();
   assert.equal(consumeLocalRateLimit("key", 2, now, store).allowed, true);

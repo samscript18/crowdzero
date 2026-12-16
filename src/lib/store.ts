@@ -205,8 +205,9 @@ export async function saveRaw(raw: RawData) {
 export async function saveMarketPrices(
   prices: PricePoint[],
   coverage?: RawData["coverage"],
+  getDatabase: () => Promise<Db | null> = database,
 ) {
-  const db = await database();
+  const db = await getDatabase();
   if (!db)
     return updateLocal((state) => {
       const rows = new Map(
