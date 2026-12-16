@@ -1,4 +1,5 @@
 import { database } from "./store";
+import { themeLabel } from "./display-copy";
 import { analyze } from "./service";
 import { centaurPermission } from "./centaur-permission";
 import { isQuietTime } from "./personal-notifications";
@@ -145,7 +146,7 @@ export async function telegramListReply(
       status.join("\n"),
       section("Traders", traderNames),
       section("Assets", assetNames),
-      section("Themes", themes),
+      section("Themes", themes.map(themeLabel)),
       footer,
     ].join("\n\n");
   } catch {

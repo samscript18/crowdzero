@@ -1,3 +1,9 @@
+export function themeLabel(theme: string) {
+  return theme
+    .replace(/^Unclassified\s*·\s*/i, "")
+    .replace(/^Unclassified$/i, "Other assets");
+}
+
 /** Translate legacy saved summaries for display without rewriting source records. */
 export function readableSummary(text: string) {
   return text.replace(

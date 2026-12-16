@@ -6,6 +6,7 @@ import {
   readableSummary,
   findingLabel,
   positionLabel,
+  themeLabel,
 } from "@/lib/display-copy";
 import {
   CORRELATION_PERIODS,
@@ -562,7 +563,7 @@ export default function Dashboard({
               a.exposure.slice(0, 4).map((t) => (
                 <div className="theme-row" key={t.theme}>
                   <div className="theme-row-top">
-                    <span>{t.theme}</span>
+                    <span>{themeLabel(t.theme)}</span>
                     <span className="lime">{percent(t.share)}</span>
                   </div>
                   <div className="progress">
@@ -875,7 +876,7 @@ export default function Dashboard({
                         <span>
                           {s.key.startsWith("asset:")
                             ? asset(Number(s.key.split(":")[1]))?.symbol
-                            : s.key.slice(6)}{" "}
+                            : themeLabel(s.key.slice(6))}{" "}
                           <small className="muted">· {s.calls} calls</small>
                         </span>
                         <b className="lime">{fmt(s.score, 1)}</b>
@@ -1355,7 +1356,7 @@ export default function Dashboard({
           <Stat
             label="LARGEST SHARED THEME"
             value={percent(top?.share)}
-            foot={top?.theme ?? "Waiting for open positions"}
+            foot={top ? themeLabel(top.theme) : "Waiting for open positions"}
             icon={Target}
           />
           <Stat
@@ -1386,7 +1387,7 @@ export default function Dashboard({
               pageRows("themes", exp).map((t) => (
                 <div className="theme-row" key={t.theme}>
                   <div className="theme-row-top">
-                    <span>{t.theme}</span>
+                    <span>{themeLabel(t.theme)}</span>
                     <b>{percent(t.share)}</b>
                   </div>
                   <div className="progress">
@@ -1418,8 +1419,8 @@ export default function Dashboard({
         {top && top.share >= 25 && (
           <div className="notice">
             {percent(top.share)} of {myFollows ? "your followed" : "tracked"}{" "}
-            open positions fall within {top.theme}. This is a share of position
-            counts, never a portfolio weight.
+            open positions fall within {themeLabel(top.theme)}. This is a share
+            of position counts, never a portfolio weight.
           </div>
         )}
         <Panel
@@ -1554,7 +1555,9 @@ export default function Dashboard({
           >
             <option value="">All themes</option>
             {a.exposure.map((t) => (
-              <option key={t.theme}>{t.theme}</option>
+              <option key={t.theme} value={t.theme}>
+                {themeLabel(t.theme)}
+              </option>
             ))}
           </select>
         </div>
@@ -2530,7 +2533,7 @@ function ExposureNetwork({
               fill="#c2cbb7"
               fontSize="9"
             >
-              {t.theme.slice(0, 25)}
+              {themeLabel(t.theme).slice(0, 25)}
             </text>
             {t.assets.slice(0, 4).map((id, j) => {
               const angle2 = angle + (j - 1.5) * 0.25,

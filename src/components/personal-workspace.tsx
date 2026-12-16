@@ -1,5 +1,5 @@
 "use client";
-import { findingLabel, readableSummary } from "@/lib/display-copy";
+import { findingLabel, readableSummary, themeLabel } from "@/lib/display-copy";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -536,7 +536,9 @@ export function PersonalWorkspace({ page }: { page: string }) {
                       {row.entries?.map((e) => (
                         <div className="watchlist-entry" key={e.type + e.id}>
                           <span className="watchlist-entry-kind">{e.type}</span>
-                          <span className="watchlist-entry-name">{e.id}</span>
+                          <span className="watchlist-entry-name">
+                            {e.type === "theme" ? themeLabel(e.id) : e.id}
+                          </span>
                           {page === "watchlist" && (
                             <button
                               className="button small"
@@ -725,7 +727,7 @@ export function PersonalWorkspace({ page }: { page: string }) {
                   .map((theme: Record<string, unknown>) => (
                     <Panel
                       key={String(theme.theme)}
-                      title={String(theme.theme)}
+                      title={themeLabel(String(theme.theme))}
                     >
                       <div className="workspace-panel-body">
                         <dl className="follow-metrics risk-metrics">
