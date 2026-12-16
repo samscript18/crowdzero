@@ -1,8 +1,17 @@
+import { jobSchedule } from "../inngest/schedule";
+
 export function environmentIssues(
   env: Record<string, string | undefined>,
   production: boolean,
 ) {
   const issues: string[] = [];
+  try {
+    jobSchedule(env);
+  } catch (error) {
+    issues.push(
+      error instanceof Error ? error.message : "Invalid background schedule",
+    );
+  }
   const has = (name: string) => !!env[name]?.trim();
   const requireKeys = (names: string[]) =>
     names

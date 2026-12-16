@@ -13,6 +13,55 @@ import { backgroundJobsEnabled } from "../src/inngest/client";
 import { environmentIssues } from "../src/lib/env-validation";
 import { GET as cron } from "../src/app/api/cron/route";
 import { functions } from "../src/inngest/functions";
+import { jobSchedule, syncIsDue } from "../src/inngest/schedule";
+
+test("sync freshness allows five-minute updates without waiting for the old hourly gate", () => {
+  const schedule = jobSchedule({});
+  const now = Date.parse("2026-12-16T12:05:00Z");
+  assert.equal(
+    syncIsDue("2026-12-16T12:00:00Z", schedule.marketIntervalMs, now),
+    true,
+  );
+  assert.equal(
+    syncIsDue("2026-12-16T12:00:01Z", schedule.marketIntervalMs, now),
+    false,
+  );
+  assert.equal(syncIsDue(undefined, schedule.marketIntervalMs, now), true);
+  assert.equal(syncIsDue("invalid", schedule.marketIntervalMs, now), true);
+});
+
+test("cadence overrides keep cron and freshness aligned and reject uneven schedules", () => {
+  assert.deepEqual(jobSchedule({}), {
+    marketCron: "*/5 * * * *",
+    alertCron: "* * * * *",
+    marketIntervalMs: 300_000,
+  });
+  const schedule = jobSchedule({
+    INNGEST_MARKET_REFRESH_MINUTES: "60",
+    INNGEST_ALERT_CHECK_MINUTES: "5",
+  });
+  assert.equal(schedule.marketCron, "0 * * * *");
+  assert.equal(schedule.alertCron, "*/5 * * * *");
+  assert.equal(
+    syncIsDue(
+      "2026-12-16T12:00:00Z",
+      schedule.marketIntervalMs,
+      Date.parse("2026-12-16T12:05:00Z"),
+    ),
+    false,
+  );
+  for (const value of ["0", "7", "1.5", "-1", "61", "five"]) {
+    assert.throws(
+      () => jobSchedule({ INNGEST_ALERT_CHECK_MINUTES: value }),
+      /INNGEST_ALERT_CHECK_MINUTES/,
+    );
+    assert.ok(
+      environmentIssues({ INNGEST_MARKET_REFRESH_MINUTES: value }, false).some(
+        (issue) => issue.includes("INNGEST_MARKET_REFRESH_MINUTES"),
+      ),
+    );
+  }
+});
 
 function fixture() {
   const chunks: Record<string, unknown>[] = [];

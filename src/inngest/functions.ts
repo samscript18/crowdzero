@@ -5,11 +5,17 @@ import { runDurableSync } from "@/lib/service";
 import { requireCentaurPermission } from "@/lib/centaur-permission";
 import { publishAlerts } from "@/lib/integrations";
 import { deliverPersonalNotifications } from "@/lib/personal-notifications";
+import { jobSchedule, syncIsDue } from "./schedule";
+
+const schedule = jobSchedule(process.env);
 
 export const syncMarketData = inngest.createFunction(
   {
     id: "sync-market-data",
-    triggers: [{ cron: "*/15 * * * *" }, { event: "crowdzero/sync.requested" }],
+    triggers: [
+      { cron: schedule.marketCron },
+      { event: "crowdzero/sync.requested" },
+    ],
     singleton: { mode: "skip" },
     retries: 4,
     timeouts: { finish: "1h" },
@@ -35,8 +41,7 @@ export const syncMarketData = inngest.createFunction(
       const queued = await db
         .collection("webhooks")
         .findOne({ status: "queued" });
-      const due =
-        !meta?.syncedAt || Date.now() - Date.parse(meta.syncedAt) > 3600_000;
+      const due = syncIsDue(meta?.syncedAt, schedule.marketIntervalMs);
       if (
         !queued &&
         !due &&
@@ -130,7 +135,7 @@ export const publishMarketUpdates = inngest.createFunction(
   {
     id: "publish-market-updates",
     triggers: [
-      { cron: "*/15 * * * *" },
+      { cron: schedule.alertCron },
       { event: "crowdzero/publishing.requested" },
     ],
     singleton: { mode: "skip" },
@@ -147,7 +152,10 @@ export const publishMarketUpdates = inngest.createFunction(
 export const scanPersonalNotifications = inngest.createFunction(
   {
     id: "scan-personal-notifications",
-    triggers: [{ cron: "*/15 * * * *" }, { event: "crowdzero/personal.scan" }],
+    triggers: [
+      { cron: schedule.alertCron },
+      { event: "crowdzero/personal.scan" },
+    ],
     singleton: { mode: "skip" },
     retries: 3,
   },
