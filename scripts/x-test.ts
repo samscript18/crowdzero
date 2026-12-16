@@ -9,7 +9,7 @@ if (!args.includes("--confirm-post") || !alertId) {
   process.exit(0);
 }
 try {
-  const result = await publishXAlertForOperator(alertId);
+  const result = await publishXAlertForOperator(alertId, { confirmed: true });
   console.log(JSON.stringify(result));
 } catch (error) {
   console.error(

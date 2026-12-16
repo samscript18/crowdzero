@@ -1,3 +1,8 @@
+import { headers } from "next/headers";
+import {
+  requireCentaurPermission,
+  withCentaurRequest,
+} from "@/lib/centaur-permission";
 import { PersonalWorkspace } from "@/components/personal-workspace";
 import { userAccess } from "@/lib/user-access";
 import { notFound, redirect } from "next/navigation";
@@ -10,7 +15,7 @@ import { hydrateEvidence } from "@/lib/materialized";
 import { readRaw, readSnapshots } from "@/lib/store";
 import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
-export async function generateMetadata({
+async function metadata({
   params,
 }: {
   params: Promise<{ route?: string[] }>;
@@ -34,6 +39,7 @@ export async function generateMetadata({
     };
   if (route[0] === "reports" && route[1]) {
     try {
+      requireCentaurPermission("distribute");
       const a = await analyze(),
         id = decodeURIComponent(route[1]),
         f = [...a.findings, ...a.alerts].find((x) => x.id === id);
@@ -63,7 +69,7 @@ export async function generateMetadata({
       : "Know who beats the crowd",
   };
 }
-export default async function Page({
+async function Page({
   params,
   searchParams,
 }: {
@@ -119,6 +125,7 @@ export default async function Page({
   ) as Window;
   let analysis: Analysis, error: string | undefined;
   try {
+    requireCentaurPermission("distribute");
     analysis = await analyze(window);
     if (page === "proof" && (q.assetId || q.theme)) {
       const [raw, snapshots] = await Promise.all([readRaw(), readSnapshots()]);
@@ -164,5 +171,18 @@ export default async function Page({
       detail={route[1] ? decodeURIComponent(route[1]) : undefined}
       error={error}
     />
+  );
+}
+
+export default async function Workspace(props: Parameters<typeof Page>[0]) {
+  return withCentaurRequest(
+    new Request("http://localhost", { headers: await headers() }),
+    () => Page(props),
+  );
+}
+export async function generateMetadata(props: Parameters<typeof metadata>[0]) {
+  return withCentaurRequest(
+    new Request("http://localhost", { headers: await headers() }),
+    () => metadata(props),
   );
 }

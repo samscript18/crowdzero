@@ -1,3 +1,7 @@
+import {
+  centaurPermission,
+  requireCentaurPermission,
+} from "./centaur-permission";
 import { createHash } from "node:crypto";
 import { database } from "./store";
 import { marketMappings, refreshMarketHistory } from "./market-data";
@@ -6,6 +10,9 @@ export async function cachedMarketHistory(
   assets: Asset[],
   previous: PricePoint[],
 ) {
+  requireCentaurPermission("analyze");
+  if (!centaurPermission("store") || !centaurPermission("ingest"))
+    return { prices: previous, errors: [], requested: 0 };
   const mappings = marketMappings(),
     signature = createHash("sha256")
       .update(JSON.stringify(Object.entries(mappings).sort()))

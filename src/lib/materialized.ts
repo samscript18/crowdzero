@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "./centaur-permission";
 import { database, readAlerts, readSnapshots } from "./store";
 import {
   reputation,
@@ -18,6 +19,7 @@ import {
 
 /** Persist read models so requests do not download the ingestion history from Atlas. */
 export async function materialize(raw: RawData) {
+  requireCentaurPermission("store");
   const db = await database();
   if (!db) return;
   const [snapshots, alerts] = await Promise.all([
@@ -96,6 +98,7 @@ export async function materialize(raw: RawData) {
 export async function readMaterialized(
   window: Window,
 ): Promise<Analysis | null> {
+  requireCentaurPermission("analyze");
   const db = await database();
   if (!db) return null;
   const doc = await db.collection<{ value: Analysis }>("analysis").findOne(
@@ -134,6 +137,7 @@ export async function fullReputation(
   traderId: number,
   window: Window,
 ): Promise<Reputation | null> {
+  requireCentaurPermission("analyze");
   const db = await database();
   if (!db) return null;
   return db
@@ -148,6 +152,7 @@ export async function hydrateEvidence(
   page: string,
   detail?: string,
 ): Promise<Analysis> {
+  requireCentaurPermission("analyze");
   const db = await database();
   if (!db || !detail) return a;
   const meta = await db

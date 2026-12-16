@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "./centaur-permission";
 import {
   readRaw,
   readSnapshots,
@@ -55,6 +56,7 @@ export function invalidate() {
   serviceGlobal.crowdzeroRaw = undefined;
 }
 export async function analyze(window: Window = "7D"): Promise<Analysis> {
+  requireCentaurPermission("analyze");
   const cached = cache.get(window);
   if (cached && Date.now() - cached.at < 60000) return cached.value;
   const existing = pending.get(window);
@@ -101,6 +103,7 @@ async function buildAnalysis(window: Window): Promise<Analysis> {
 }
 let syncing: Promise<RawData> | undefined;
 export function syncData(full = false) {
+  requireCentaurPermission("ingest");
   if (syncing) return syncing;
   syncing = runSync(full).finally(() => {
     syncing = undefined;
@@ -372,6 +375,7 @@ async function runSync(full: boolean) {
   }
 }
 export async function recordSignals(raw: RawData) {
+  requireCentaurPermission("store");
   const snapshots = await readSnapshots(),
     at = raw.syncedAt ?? new Date().toISOString();
   const pending: Alert[] = [];
@@ -444,6 +448,7 @@ export async function recordSignals(raw: RawData) {
   await evaluateAlerts();
 }
 export async function evaluateAlerts() {
+  requireCentaurPermission("store");
   const [alerts, snapshots] = await Promise.all([
     readAlerts(),
     readSnapshots(),

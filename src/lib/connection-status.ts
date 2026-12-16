@@ -28,7 +28,14 @@ export function connectionStatus(
       channel: present("TELEGRAM_CHANNEL_ID"),
     },
     x: {
-      userToken: present("X_USER_ACCESS_TOKEN") || present("X_BEARER_TOKEN"),
+      userToken: present("X_USER_ACCESS_TOKEN"),
+      authMode: env.X_PUBLISH_AUTH_MODE || "oauth2",
+      legacyCredentials: [
+        "X_PUBLISH_CONSUMER_KEY",
+        "X_PUBLISH_CONSUMER_SECRET",
+        "X_PUBLISH_ACCESS_TOKEN",
+        "X_PUBLISH_ACCESS_TOKEN_SECRET",
+      ].every(present),
       mediaToken: present("X_USER_ACCESS_TOKEN"),
     },
     webhooks: {

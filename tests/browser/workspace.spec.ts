@@ -74,7 +74,7 @@ test("public API validates horizons and protects mutations", async ({
   request,
 }) => {
   expect((await request.get("/api/v1/consensus?window=invalid")).status()).toBe(
-    400,
+    process.env.CENTAUR_TEST_ANALYTICS === "true" ? 400 : 403,
   );
   expect((await request.post("/api/admin/sync")).status()).toBe(401);
   expect(
@@ -85,13 +85,15 @@ test("public API validates horizons and protects mutations", async ({
   expect((await request.get("/api/cron")).status()).toBe(401);
   expect(
     (await request.get("/api/v1/exposure?traderIds=1,not-an-id")).status(),
-  ).toBe(400);
+  ).toBe(process.env.CENTAUR_TEST_ANALYTICS === "true" ? 400 : 403);
   expect(
     (await request.get(`/api/v1/proof?assetId=${"9".repeat(30)}`)).status(),
-  ).toBe(400);
+  ).toBe(process.env.CENTAUR_TEST_ANALYTICS === "true" ? 400 : 403);
   const r = await request.get("/api/v1/status");
-  expect(r.status()).toBe(200);
-  expect((await r.json()).data.storage).toBe("mongodb");
+  expect(r.status()).toBe(
+    process.env.CENTAUR_TEST_ANALYTICS === "true" ? 200 : 403,
+  );
+  if (r.status() === 200) expect((await r.json()).data.storage).toBe("mongodb");
 });
 test("MCP initializes and advertises all four tools", async ({ request }) => {
   const headers = {
@@ -133,6 +135,10 @@ test("live evidence opens in trader profiles, asset views and report cards", asy
   page,
   request,
 }) => {
+  test.skip(
+    process.env.CENTAUR_TEST_ANALYTICS !== "true",
+    "Requires an explicit source distribution grant or authenticated local testing",
+  );
   const traders = await (await request.get("/api/v1/traders")).json();
   const t = traders.data.find((t: { calls: number }) => t.calls > 0);
   expect(t).toBeTruthy();

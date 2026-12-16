@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "./centaur-permission";
 import type { RawData } from "./types";
 type Page<T> = {
   results?: T[];
@@ -23,6 +24,7 @@ export async function centaur<T = Record<string, unknown>>(
   path: string,
   params: Record<string, string | number | undefined> = {},
 ): Promise<Page<T>> {
+  requireCentaurPermission("ingest");
   const key = process.env.CENTAUR_API_KEY;
   if (!key) throw new Error("CENTAUR_API_KEY is not configured");
   if (++requests > 850)
@@ -31,6 +33,7 @@ export async function centaur<T = Record<string, unknown>>(
   for (const [k, v] of Object.entries(params))
     if (v !== undefined) url.searchParams.set(k, String(v));
   for (let attempt = 0; attempt < 3; attempt++) {
+    requireCentaurPermission("ingest");
     const response = await fetch(url, {
       headers: { "x-api-key": key },
       signal: AbortSignal.timeout(30000),

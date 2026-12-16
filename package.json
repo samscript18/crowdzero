@@ -5,14 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src scripts tests integrations playwright.config.ts next.config.ts tsconfig.json",
     "format:check": "prettier --check src scripts tests integrations playwright.config.ts next.config.ts tsconfig.json",
     "test:browser": "playwright test",
     "materialize": "tsx --env-file=.env.local scripts/materialize.ts",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node --import tsx --import ./tests/setup.ts --test tests/*.test.ts",
     "sync": "tsx --env-file=.env.local scripts/sync.ts",
     "worker": "tsx --env-file=.env.local scripts/worker.ts",
     "mcp": "tsx --env-file=.env.local scripts/mcp.ts",
@@ -20,6 +20,7 @@
     "market-data": "node --import tsx --env-file=.env.local scripts/market-data.ts",
     "webhooks:register": "node --import tsx --env-file=.env.local scripts/register-webhooks.ts",
     "x:test": "node --import tsx --env-file=.env.local scripts/x-test.ts",
+    "release:check": "node --import tsx --env-file-if-exists=.env.local scripts/check-env.ts --production",
     "env:check": "node --import tsx --env-file=.env.local scripts/check-env.ts"
   },
   "dependencies": {

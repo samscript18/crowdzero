@@ -1,3 +1,4 @@
+import { centaurPermission } from "./centaur-permission";
 import { boundedJson } from "@/lib/request-body";
 import { sameOrigin, userAccess } from "@/lib/user-access";
 import { createHash, randomBytes } from "node:crypto";
@@ -32,7 +33,12 @@ export function createAccountHandler(access: typeof userAccess = userAccess) {
         async function* exported() {
           yield JSON.stringify({ profile }).slice(0, -1);
           for (const name of personal) {
-            if (name === "telegramLinkTokens") continue;
+            if (
+              name === "telegramLinkTokens" ||
+              (name === "personalScoreSnapshots" &&
+                !centaurPermission("distribute"))
+            )
+              continue;
             yield "," + JSON.stringify(name) + ":[";
             let first = true;
             for await (const row of db
@@ -42,7 +48,19 @@ export function createAccountHandler(access: typeof userAccess = userAccess) {
                 { projection: { _id: 0, token: 0, tokenHash: 0 } },
               )
               .batchSize(100)) {
-              yield (first ? "" : ",") + JSON.stringify(row);
+              const record =
+                !centaurPermission("distribute") &&
+                (name === "personal_saved" ||
+                  (name === "personal_notifications" &&
+                    row.kind !== "security"))
+                  ? {
+                      id: row.id,
+                      userId: row.userId,
+                      createdAt: row.createdAt,
+                      readAt: row.readAt,
+                    }
+                  : row;
+              yield (first ? "" : ",") + JSON.stringify(record);
               first = false;
             }
             yield "]";

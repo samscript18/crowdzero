@@ -237,7 +237,13 @@ export interface Alert extends Finding {
   evaluatedAt: string | null;
   deliveries?: Record<
     string,
-    { status: string; at: string; error?: string; postId?: string }
+    {
+      status: string;
+      at: string;
+      error?: string;
+      postId?: string;
+      retryAt?: string;
+    }
   >;
 }
 export interface ProofRow {

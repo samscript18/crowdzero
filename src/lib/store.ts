@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "./centaur-permission";
 import { MongoClient, type Db } from "mongodb";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
@@ -65,6 +66,7 @@ async function updateLocal(fn: (s: State) => void) {
   await writes;
 }
 export async function readRaw(analyticsOnly = false): Promise<RawData> {
+  requireCentaurPermission("analyze");
   const db = await database();
   if (!db) return (await local()).raw;
   const meta = await db
@@ -120,6 +122,7 @@ export async function readRaw(analyticsOnly = false): Promise<RawData> {
   };
 }
 export async function saveRaw(raw: RawData) {
+  requireCentaurPermission("store");
   const db = await database();
   if (!db)
     return updateLocal((s) => {
@@ -207,6 +210,7 @@ export async function saveMarketPrices(
   coverage?: RawData["coverage"],
   getDatabase: () => Promise<Db | null> = database,
 ) {
+  requireCentaurPermission("store");
   const db = await getDatabase();
   if (!db)
     return updateLocal((state) => {
@@ -260,6 +264,7 @@ export async function saveMarketPrices(
       );
 }
 export async function readSnapshots(): Promise<Snapshot[]> {
+  requireCentaurPermission("analyze");
   const db = await database();
   return db
     ? await db
@@ -270,6 +275,7 @@ export async function readSnapshots(): Promise<Snapshot[]> {
     : (await local()).snapshots;
 }
 export async function saveSnapshot(s: Snapshot) {
+  requireCentaurPermission("store");
   const db = await database();
   if (!db)
     return updateLocal((state) => {
@@ -281,6 +287,7 @@ export async function saveSnapshot(s: Snapshot) {
     .updateOne({ id: s.id }, { $setOnInsert: s }, { upsert: true });
 }
 export async function readAlerts(): Promise<Alert[]> {
+  requireCentaurPermission("analyze");
   const db = await database();
   return db
     ? await db
@@ -291,6 +298,7 @@ export async function readAlerts(): Promise<Alert[]> {
     : (await local()).alerts;
 }
 export async function saveAlert(a: Alert, insertOnly = false) {
+  requireCentaurPermission("store");
   const db = await database();
   if (!db)
     return updateLocal((s) => {
@@ -306,6 +314,7 @@ export async function saveAlert(a: Alert, insertOnly = false) {
     });
 }
 export async function insertAlerts(alerts: Alert[]) {
+  requireCentaurPermission("store");
   const db = await database();
   if (!db)
     return updateLocal((s) => {
@@ -325,6 +334,7 @@ export async function insertAlerts(alerts: Alert[]) {
   );
 }
 export async function claimWebhook(id: string, payload: unknown) {
+  requireCentaurPermission("ingest");
   const db = await database();
   if (!db) {
     await mkdir(dir, { recursive: true });

@@ -1,14 +1,20 @@
+import {
+  CentaurPermissionError,
+  requireCentaurPermission,
+  withCentaurRequest,
+} from "@/lib/centaur-permission";
 import { ImageResponse } from "next/og";
 import { analyze } from "@/lib/service";
 import { hydrateEvidence } from "@/lib/materialized";
 import { rateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
-export async function GET(
+async function handle(
   _r: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   try {
+    requireCentaurPermission("distribute");
     const quota = await rateLimit(_r, "cards", 20);
     if (!quota.allowed)
       return Response.json(
@@ -132,10 +138,22 @@ export async function GET(
         },
       },
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof CentaurPermissionError)
+      return Response.json(
+        { error: error.message },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
     return Response.json(
       { error: "Unable to render evidence card" },
       { status: 503 },
     );
   }
+}
+
+export async function GET(
+  request: Request,
+  context: Parameters<typeof handle>[1],
+) {
+  return withCentaurRequest(request, () => handle(request, context));
 }

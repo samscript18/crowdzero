@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "./centaur-permission";
 import { ObjectId } from "mongodb";
 import { boundedJson } from "@/lib/request-body";
 import { syncData } from "@/lib/service";
@@ -22,6 +23,9 @@ export function createAdministrationHandler(
         sameOrigin(request);
         const body = await boundedJson(request);
         if (section === "sync") {
+          requireCentaurPermission(
+            request.method === "POST" ? "ingest" : "analyze",
+          );
           if (
             body.confirm !== "SYNC" ||
             process.env.CENTAUR_SYNC_AUTHORIZED !== "true" ||
@@ -68,6 +72,7 @@ export function createAdministrationHandler(
           }
         }
         if (section === "alerts") {
+          requireCentaurPermission("store");
           if (body.operation === "approve" || body.operation === "retry") {
             if (
               typeof body.alertId !== "string" ||
@@ -83,6 +88,7 @@ export function createAdministrationHandler(
                 },
                 { status: 403 },
               );
+            requireCentaurPermission("publish");
             const alert = (await loadAlerts()).find(
               (a) => a.id === body.alertId,
             );
@@ -116,6 +122,13 @@ export function createAdministrationHandler(
                     { $unset: { [`deliveries.${destination}`]: "" } },
                   );
                   reset += result.modifiedCount;
+                  if (destination === "x" && result.modifiedCount)
+                    await db
+                      .collection("x_publications")
+                      .updateOne(
+                        { alertId: alert.id, status: "failed" },
+                        { $set: { status: "ready" }, $unset: { retryAt: "" } },
+                      );
                 }
               if (!reset)
                 return Response.json(
@@ -218,6 +231,9 @@ export function createAdministrationHandler(
         return Response.json({ ok: true }, { headers });
       }
       if (section === "sync") {
+        requireCentaurPermission(
+          request.method === "POST" ? "ingest" : "analyze",
+        );
         const raw = await db
           .collection("metadata")
           .findOne(

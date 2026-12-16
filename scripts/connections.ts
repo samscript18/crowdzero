@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "../src/lib/centaur-permission";
 import { connectionStatus } from "../src/lib/connection-status";
 import { database, closeDatabase } from "../src/lib/store";
 const live = process.argv.includes("--live"),
@@ -22,6 +23,7 @@ if (live) {
     });
   if (status.centaur)
     await check("Centaur", async () => {
+      requireCentaurPermission("ingest");
       const r = await fetch("https://api.centaur.io/v2/traders?limit=1", {
         headers: { "x-api-key": process.env.CENTAUR_API_KEY! },
         signal: AbortSignal.timeout(15000),

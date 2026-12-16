@@ -1,3 +1,8 @@
+import {
+  CentaurPermissionError,
+  requireCentaurPermission,
+  withCentaurRequest,
+} from "@/lib/centaur-permission";
 import { NextResponse } from "next/server";
 import { analyze } from "@/lib/service";
 import { runTool } from "@/lib/integrations";
@@ -9,11 +14,12 @@ import { connectionStatus } from "@/lib/connection-status";
 import { rateLimit } from "@/lib/rate-limit";
 import { WINDOWS, type Window } from "@/lib/types";
 export const dynamic = "force-dynamic";
-export async function GET(
+async function handle(
   request: Request,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   try {
+    requireCentaurPermission("distribute");
     const quota = await rateLimit(request, "rest", 90);
     if (!quota.allowed)
       return NextResponse.json(
@@ -48,7 +54,9 @@ export async function GET(
           channels: {
             telegram: !!process.env.TELEGRAM_BOT_TOKEN,
             x: !!(
-              process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN
+              process.env.X_USER_ACCESS_TOKEN ||
+              (process.env.X_PUBLISH_AUTH_MODE === "oauth1" &&
+                connectionStatus().x.legacyCredentials)
             ),
             publishing: process.env.PUBLISH_ALERTS === "true",
           },
@@ -173,9 +181,21 @@ export async function GET(
       { headers: { "cache-control": "no-store" } },
     );
   } catch (e) {
+    if (e instanceof CentaurPermissionError)
+      return NextResponse.json(
+        { error: e.message },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Request failed" },
       { status: 503 },
     );
   }
+}
+
+export async function GET(
+  request: Request,
+  context: Parameters<typeof handle>[1],
+) {
+  return withCentaurRequest(request, () => handle(request, context));
 }

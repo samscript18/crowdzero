@@ -21,6 +21,8 @@ export function environmentIssues(
       const appUrl = new URL(env.APP_URL ?? "");
       if (
         appUrl.protocol !== "https:" ||
+        !!appUrl.username ||
+        !!appUrl.password ||
         ["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname)
       )
         issues.push("APP_URL must be public HTTPS in production");
@@ -31,7 +33,11 @@ export function environmentIssues(
   if (env.PUBLISH_ALERTS === "true") {
     if (!has("MONGODB_URI")) issues.push("Publishing requires MONGODB_URI");
     if (!has("APP_URL")) issues.push("Publishing requires APP_URL");
-    if (!has("TELEGRAM_BOT_TOKEN") && !has("X_USER_ACCESS_TOKEN"))
+    if (
+      !has("TELEGRAM_BOT_TOKEN") &&
+      !has("X_USER_ACCESS_TOKEN") &&
+      env.X_PUBLISH_AUTH_MODE !== "oauth1"
+    )
       issues.push("Publishing requires a Telegram bot or X user token");
     if (has("X_USER_ACCESS_TOKEN") && !has("APP_URL"))
       issues.push("X card publishing requires APP_URL");
@@ -103,6 +109,8 @@ export function environmentIssues(
     "PERSONAL_ALERT_DELIVERY_ENABLED",
     "PUBLICATION_APPROVAL_REQUIRED",
     "CENTAUR_SYNC_AUTHORIZED",
+    "CENTAUR_LOCAL_TESTING",
+    "X_AUTH_REQUEST_EMAIL",
   ])
     if (env[flag] !== undefined && !["true", "false"].includes(env[flag]!))
       issues.push(`${flag} must be true or false`);
@@ -110,5 +118,51 @@ export function environmentIssues(
     requireKeys(["CENTAUR_DATA_PERMISSION_REFERENCE"]);
   if (env.PERSONAL_ALERT_DELIVERY_ENABLED === "true")
     requireKeys(["APP_URL", "MONGODB_URI", "BETTER_AUTH_SECRET"]);
+  const operations = (env.CENTAUR_ALLOWED_OPERATIONS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (
+    operations.some(
+      (s) =>
+        !["ingest", "store", "analyze", "distribute", "publish"].includes(s),
+    )
+  )
+    issues.push("CENTAUR_ALLOWED_OPERATIONS contains an unsupported scope");
+  if (operations.length) requireKeys(["CENTAUR_DATA_PERMISSION_REFERENCE"]);
+  if (
+    env.CENTAUR_SYNC_AUTHORIZED === "true" &&
+    (!operations.includes("ingest") || !operations.includes("store"))
+  )
+    issues.push("Authorized sync requires ingest and store permission scopes");
+  if (production && env.CENTAUR_LOCAL_TESTING === "true")
+    issues.push("CENTAUR_LOCAL_TESTING is forbidden in production");
+  if (env.CENTAUR_LOCAL_TEST_TOKEN && env.CENTAUR_LOCAL_TEST_TOKEN.length < 32)
+    issues.push("CENTAUR_LOCAL_TEST_TOKEN must contain at least 32 characters");
+  if (
+    env.X_PUBLISH_AUTH_MODE &&
+    !["oauth1", "oauth2"].includes(env.X_PUBLISH_AUTH_MODE)
+  )
+    issues.push("X_PUBLISH_AUTH_MODE must be oauth1 or oauth2");
+  if (env.X_PUBLISH_AUTH_MODE === "oauth1")
+    requireKeys([
+      "X_PUBLISH_CONSUMER_KEY",
+      "X_PUBLISH_CONSUMER_SECRET",
+      "X_PUBLISH_ACCESS_TOKEN",
+      "X_PUBLISH_ACCESS_TOKEN_SECRET",
+    ]);
+  if (
+    env.PUBLISH_ALERTS === "true" ||
+    env.PERSONAL_ALERT_DELIVERY_ENABLED === "true"
+  ) {
+    if (
+      !["store", "analyze", "distribute", "publish"].every((s) =>
+        operations.includes(s),
+      )
+    )
+      issues.push(
+        "Delivery requires store, analyze, distribute and publish permission scopes",
+      );
+  }
   return issues;
 }

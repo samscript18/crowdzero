@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "../src/lib/centaur-permission";
 import { connectionStatus } from "../src/lib/connection-status";
 const status = connectionStatus(),
   apply = process.argv.includes("--apply"),
@@ -61,6 +62,7 @@ try {
       "x-api-key": process.env.CENTAUR_API_KEY,
       "content-type": "application/json",
     };
+    requireCentaurPermission("ingest");
     const list = await fetch("https://api.centaur.io/v2/webhooks", {
       headers,
       signal: AbortSignal.timeout(20000),
@@ -79,6 +81,7 @@ try {
       );
       process.exit(0);
     }
+    requireCentaurPermission("ingest");
     const r = await fetch("https://api.centaur.io/v2/webhooks", {
       method: "POST",
       headers,

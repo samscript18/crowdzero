@@ -1,3 +1,8 @@
+import {
+  requireCentaurPermission,
+  centaurPermission,
+  CentaurPermissionError,
+} from "./centaur-permission";
 import { synchronizeTelegramPreferences } from "./telegram-link";
 import { refreshUserNotifications } from "./personal-notifications";
 import { boundedJson } from "./request-body";
@@ -32,6 +37,15 @@ export function createUserHandler(
         return Response.json({ error: "Not found" }, { status: 404 });
       const { user, db, service } = await access(resource === "terms");
       const userId = user.id;
+      if (
+        ["following", "watchlists", "saved", "exposure", "summary"].includes(
+          resource,
+        ) &&
+        request.method !== "DELETE"
+      ) {
+        requireCentaurPermission("distribute");
+        if (request.method !== "GET") requireCentaurPermission("store");
+      }
       if (request.method !== "GET") sameOrigin(request);
       const collection = db.collection("personal_" + resource);
       await collection.createIndex({ userId: 1, id: 1 }, { unique: true });
@@ -143,10 +157,22 @@ export function createUserHandler(
             { headers: noStore },
           );
         }
-        if (resource === "notifications")
+        if (
+          resource === "notifications" &&
+          centaurPermission("distribute") &&
+          centaurPermission("store")
+        )
           await refreshUserNotifications(db, userId, analyzeData);
         const cursor = new URL(request.url).searchParams.get("cursor");
-        const query = cursor ? { userId, id: { $gt: cursor } } : { userId };
+        const ownerFilter = {
+          userId,
+          ...(resource === "notifications" && !centaurPermission("distribute")
+            ? { kind: "security" }
+            : {}),
+        };
+        const query = cursor
+          ? { ...ownerFilter, id: { $gt: cursor } }
+          : ownerFilter;
         const rows = await collection
           .find(query, { projection: { _id: 0, userId: 0 } })
           .sort({ id: 1 })
@@ -187,7 +213,7 @@ export function createUserHandler(
             ...(resource === "notifications"
               ? {
                   unread: await collection.countDocuments({
-                    userId,
+                    ...ownerFilter,
                     readAt: null,
                     inApp: { $ne: false },
                   }),
@@ -358,6 +384,11 @@ export function createUserHandler(
         await synchronizeTelegramPreferences(db, userId);
       return Response.json({ ok: true }, { headers: noStore });
     } catch (error) {
+      if (error instanceof CentaurPermissionError)
+        return Response.json(
+          { error: error.message },
+          { status: 403, headers: noStore },
+        );
       const reason = error instanceof Error ? error.message : "";
       const status =
         reason === "UNAUTHORIZED"

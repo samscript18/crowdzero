@@ -1,7 +1,9 @@
+import { requireCentaurPermission } from "../src/lib/centaur-permission";
 import { deliverPersonalNotifications } from "../src/lib/personal-notifications";
 import { syncData } from "../src/lib/service";
 import { database } from "../src/lib/store";
 import { publishAlerts } from "../src/lib/integrations";
+requireCentaurPermission("ingest");
 let stopped = false;
 process.on("SIGTERM", () => {
   stopped = true;

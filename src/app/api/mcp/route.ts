@@ -1,10 +1,11 @@
+import { withCentaurRequest } from "@/lib/centaur-permission";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { runTool } from "@/lib/integrations";
 import { rateLimit } from "@/lib/rate-limit";
 export const dynamic = "force-dynamic";
-export async function POST(request: Request) {
+async function handle(request: Request) {
   try {
     const quota = await rateLimit(request, "mcp", 30);
     if (!quota.allowed)
@@ -82,4 +83,8 @@ export async function GET() {
     { error: "Use an MCP Streamable HTTP client with POST" },
     { status: 405, headers: { allow: "POST" } },
   );
+}
+
+export async function POST(request: Request) {
+  return withCentaurRequest(request, () => handle(request));
 }

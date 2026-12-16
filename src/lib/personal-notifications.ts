@@ -1,3 +1,4 @@
+import { requireCentaurPermission } from "./centaur-permission";
 import type { Db } from "mongodb";
 import { analyze } from "./service";
 import { database } from "./store";
@@ -8,6 +9,7 @@ export async function refreshUserNotifications(
   userId: string,
   getAnalysis: typeof analyze = analyze,
 ) {
+  requireCentaurPermission("store");
   const [follows, lists, preferences] = await Promise.all([
     db.collection("personal_following").find({ userId }).limit(1000).toArray(),
     db.collection("personal_watchlists").find({ userId }).limit(100).toArray(),
@@ -145,6 +147,7 @@ export function isQuietTime(
 }
 export async function deliverPersonalNotifications() {
   if (process.env.PERSONAL_ALERT_DELIVERY_ENABLED !== "true") return 0;
+  requireCentaurPermission("publish");
   const db = await database();
   if (!db) return 0;
   let delivered = 0;
@@ -205,6 +208,7 @@ export async function deliverPersonalNotifications() {
           );
         if (!claimed.modifiedCount) continue;
         try {
+          requireCentaurPermission("publish");
           const url = new URL(n.href, process.env.APP_URL).toString();
           if (channel === "email") {
             if (!account.emailVerified) throw Error("Email unavailable");

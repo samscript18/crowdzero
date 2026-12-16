@@ -1,3 +1,4 @@
+import { withCentaurLocalTool } from "../src/lib/centaur-permission";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -16,7 +17,12 @@ for (const [name, schema] of Object.entries(schemas)) {
     { inputSchema: schema },
     async (args: Record<string, unknown>) => ({
       content: [
-        { type: "text", text: JSON.stringify(await runTool(name, args)) },
+        {
+          type: "text",
+          text: JSON.stringify(
+            await withCentaurLocalTool(() => runTool(name, args)),
+          ),
+        },
       ],
     }),
   );
