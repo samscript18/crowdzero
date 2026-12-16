@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { XPublishingConnection } from "./x-publishing-connection";
+import { XTestPost } from "./x-test-post";
 import { RefreshButton } from "./refresh-button";
 import Link from "next/link";
 function AdminFields({ value }: { value: Record<string, unknown> }) {
@@ -125,6 +126,7 @@ export function AdminWorkspace({ section }: { section: string }) {
         </p>
       )}
       {section === "publications" && <XPublishingConnection />}
+      {section === "publications" && <XTestPost />}
       {section === "publications" && (
         <section
           className="admin-record"

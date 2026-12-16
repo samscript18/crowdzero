@@ -28,6 +28,12 @@ Background handlers run only when enabled. On Vercel, production mode additional
 
 Inngest retries failed steps; an external side effect may have occurred before a response was lost. Do not manually reset sent/sending/unknown delivery records just to retry a job.
 
+## Test one X post from the website
+
+Sign in as the administrator and open `/admin/publications`. Under **Publish one analysis to X**, select a recent unpublished trader-disagreement analysis, inspect its text and report image, and click **Publish this analysis to X**. This sends one real post using the existing connected platform publishing account; it does not enable automatic publishing or send to Telegram. The source publishing permission is still required. The result includes a link built from X's confirmed post ID.
+
+Already sent, pending, uncertain, failed and suppressed records are excluded from the preview list. If no recent unpublished analysis is available, wait for a new qualifying update. If a request fails or its outcome cannot be verified, inspect the persistent publishing records before retrying. Refreshing the page never clears delivery records. The server records the verified administrator and action in the activity log.
+
 ## Local development
 
 Use a disposable database and test provider transports. Set `INNGEST_DEV=true`, `BACKGROUND_JOBS_ENABLED=true`, and only approved source/delivery permissions. Start Next.js and the [Inngest Dev Server](https://www.inngest.com/docs/local-development) with the serve URL `http://localhost:3000/api/inngest`. The Inngest CLI can be run using `npx inngest-cli@latest dev -u http://localhost:3000/api/inngest`.

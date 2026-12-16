@@ -8,9 +8,11 @@ import { readAlerts } from "@/lib/store";
 import { authAvailability } from "@/lib/auth";
 import { adminAccess, sameOrigin } from "@/lib/user-access";
 import { connectionStatus } from "@/lib/connection-status";
+import { publishXAlertForOperator, xAlertText } from "./integrations";
 export function createAdministrationHandler(
   access: typeof adminAccess = adminAccess,
   loadAlerts: typeof readAlerts = readAlerts,
+  publishOneX: typeof publishXAlertForOperator = publishXAlertForOperator,
 ) {
   return async function handler(
     request: Request,
@@ -24,6 +26,79 @@ export function createAdministrationHandler(
       if (request.method === "POST") {
         sameOrigin(request);
         const body = await boundedJson(request);
+        if (section === "x-test") {
+          requireCentaurPermission("publish");
+          if (
+            body.confirm !== "PUBLISH_ONE_X_POST" ||
+            typeof body.alertId !== "string" ||
+            !body.alertId ||
+            body.alertId.length > 200
+          )
+            return Response.json(
+              { error: "Select and confirm one analysis to publish." },
+              { status: 400, headers },
+            );
+          const alert = (await loadAlerts()).find(
+            (item) => item.id === body.alertId,
+          );
+          const age = alert ? Date.now() - Date.parse(alert.loggedAt) : NaN;
+          if (
+            !alert ||
+            alert.kind !== "divergence" ||
+            alert.window !== "7D" ||
+            !Number.isFinite(age) ||
+            age < 0 ||
+            age >= 86400000
+          )
+            return Response.json(
+              { error: "Select a recent trader-disagreement analysis." },
+              { status: 400, headers },
+            );
+          await db.collection("adminAuditLogs").insertOne({
+            actorId: user.id,
+            action: "x-test-post",
+            alertId: alert.id,
+            state: "requested",
+            createdAt: new Date(),
+          });
+          try {
+            const result = await publishOneX(alert.id, { confirmed: true });
+            const postId = String(result.postId ?? "");
+            if (!/^\d+$/.test(postId))
+              throw Error("No verified post ID returned");
+            await db.collection("adminAuditLogs").insertOne({
+              actorId: user.id,
+              action: "x-test-post",
+              alertId: alert.id,
+              state: "completed",
+              postId,
+              createdAt: new Date(),
+            });
+            return Response.json(
+              {
+                status: "sent",
+                postId,
+                url: `https://x.com/i/status/${postId}`,
+              },
+              { headers },
+            );
+          } catch {
+            await db.collection("adminAuditLogs").insertOne({
+              actorId: user.id,
+              action: "x-test-post",
+              alertId: alert.id,
+              state: "failed-or-unverified",
+              createdAt: new Date(),
+            });
+            return Response.json(
+              {
+                error:
+                  "X did not confirm a new post. Check the publishing records before retrying; a pending or uncertain delivery must not be sent again.",
+              },
+              { status: 503, headers },
+            );
+          }
+        }
         if (section === "sync") {
           requireCentaurPermission(
             request.method === "POST" ? "ingest" : "analyze",
@@ -264,6 +339,57 @@ export function createAdministrationHandler(
             source: raw,
             operatorAuthorized: process.env.CENTAUR_SYNC_AUTHORIZED === "true",
             permissionRecorded: !!process.env.CENTAUR_DATA_PERMISSION_REFERENCE,
+          },
+          { headers },
+        );
+      }
+      if (section === "x-test") {
+        requireCentaurPermission("publish");
+        const alerts = (await loadAlerts()).filter((alert) => {
+          const age = Date.now() - Date.parse(alert.loggedAt);
+          return (
+            alert.kind === "divergence" &&
+            alert.window === "7D" &&
+            Number.isFinite(age) &&
+            age >= 0 &&
+            age < 86400000
+          );
+        });
+        const ids = alerts.map((alert) => alert.id);
+        const [controls, publications] = await Promise.all([
+          db
+            .collection("alertControls")
+            .find({ alertId: { $in: ids } })
+            .toArray(),
+          db
+            .collection("x_publications")
+            .find({ alertId: { $in: ids } })
+            .toArray(),
+        ]);
+        return Response.json(
+          {
+            rows: alerts
+              .filter(
+                (alert) =>
+                  !controls.some(
+                    (control) =>
+                      control.alertId === alert.id && control.suppressed,
+                  ) &&
+                  !alert.deliveries?.x &&
+                  !publications.some(
+                    (record) =>
+                      record.alertId === alert.id && record.status !== "ready",
+                  ),
+              )
+              .slice(0, 10)
+              .map((alert) => ({
+                id: alert.id,
+                title: alert.title,
+                text: xAlertText(alert),
+                card: `/api/cards/${encodeURIComponent(alert.id)}`,
+                report: `/dashboard/reports/${encodeURIComponent(alert.id)}`,
+                at: alert.loggedAt,
+              })),
           },
           { headers },
         );

@@ -24,6 +24,7 @@ test("administration operations reject failed role authorization before database
     "sync",
     "alerts",
     "publications",
+    "x-test",
     "audit-logs",
     "health",
   ]) {
