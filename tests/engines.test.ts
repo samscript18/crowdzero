@@ -171,19 +171,19 @@ test("Verified threshold also requires 25 calls", () => {
     rep = reputation(r, "7D", origin + 10 * DAY).find((r) => r.traderId === 4)!;
   assert.equal(rep.verified, false);
 });
-test("an increase changes conviction only if known by the outcome cutoff", () => {
+test("future increases cannot change a call's point-in-time conviction", () => {
   const r = fixture();
   r.events.push(event(5, 4, "short", 3, { type: "increase", positionId: 4 }));
   assert.equal(
     scoredCalls(r, "7D", origin + 10 * DAY).find((c) => c.eventId === 4)
       ?.conviction,
-    0.75,
+    0.65,
   );
-  r.events[4].timeOfEvent = iso(9);
+  r.events[4].timeOfEvent = iso(0);
   assert.equal(
     scoredCalls(r, "7D", origin + 10 * DAY).find((c) => c.eventId === 4)
       ?.conviction,
-    0.65,
+    0.75,
   );
 });
 test("hedged peers have one unit of raw consensus influence", () => {
