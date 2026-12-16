@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import Link from "next/link";
 export function AuthForm({
   mode,
@@ -11,6 +11,14 @@ export function AuthForm({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (
+      mode === "login" &&
+      new URLSearchParams(window.location.search).get("onboarding") ===
+        "verified"
+    )
+      setMessage("Email verified. Continue with X to sign in.");
+  }, [mode]);
   const signup = mode === "signup",
     password = !["forgot-password", "verify-email", "auth-error"].includes(
       mode,

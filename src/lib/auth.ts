@@ -1,4 +1,5 @@
-import { xIdentity, hasPasswordAccount } from "./auth-policy";
+import { xCallbackScope, issueXOnboarding } from "./x-onboarding";
+import { xProfile, hasPasswordAccount } from "./auth-policy";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -70,7 +71,8 @@ export function createAccountAuth(
     appName: "CROWDZERO",
     baseURL: process.env.BETTER_AUTH_URL || process.env.APP_URL,
     secret: process.env.BETTER_AUTH_SECRET,
-    database: adapter ?? mongodbAdapter(db),
+    database:
+      adapter ?? mongodbAdapter(db, { client: db.client, transaction: true }),
     account: {
       accountLinking: { enabled: false, disableImplicitLinking: true },
       encryptOAuthTokens: true,
@@ -130,9 +132,62 @@ export function createAccountAuth(
               clientId: process.env.X_AUTH_CLIENT_ID!,
               clientSecret: process.env.X_AUTH_CLIENT_SECRET!,
               disableDefaultScope: true,
-              scope: ["users.read", "tweet.read", "users.email"],
+              scope: [
+                "users.read",
+                "tweet.read",
+                ...(process.env.X_AUTH_REQUEST_EMAIL === "true"
+                  ? ["users.email"]
+                  : []),
+              ],
               getUserInfo: async (token: { accessToken?: string }) => {
-                return token.accessToken ? xIdentity(token.accessToken) : null;
+                const profile = token.accessToken
+                  ? await xProfile(token.accessToken)
+                  : null;
+                if (!profile) return null;
+                const context = await service.$context;
+                const account = await context.internalAdapter.findAccountByKey({
+                  providerId: "twitter",
+                  accountId: profile.id,
+                });
+                if (account) {
+                  const user = await context.internalAdapter.findUserById(
+                    account.userId,
+                  );
+                  if (!user) return null;
+                  return {
+                    user: {
+                      id: profile.id,
+                      name: profile.name,
+                      email: user.email,
+                      emailVerified: user.emailVerified,
+                      image: profile.image,
+                    },
+                    data: {
+                      data: {
+                        id: profile.id,
+                        name: profile.name,
+                        username: "",
+                      },
+                    },
+                  };
+                }
+                if (!profile.email) {
+                  const scope = xCallbackScope.getStore();
+                  if (scope) scope.identity = profile;
+                  return null;
+                }
+                return {
+                  user: {
+                    id: profile.id,
+                    name: profile.name,
+                    email: profile.email,
+                    emailVerified: true,
+                    image: profile.image,
+                  },
+                  data: {
+                    data: { id: profile.id, name: profile.name, username: "" },
+                  },
+                };
               },
             },
           }
@@ -255,7 +310,10 @@ export function createAccountAuth(
             const user = await (
               await service.$context
             ).internalAdapter.findUserById(session.userId);
-            if ((user as { suspended?: boolean } | null)?.suspended)
+            if (
+              !user?.emailVerified ||
+              (user as { suspended?: boolean } | null)?.suspended
+            )
               return false;
           },
         },
@@ -275,5 +333,23 @@ export function createAccountAuth(
     },
   };
   service = betterAuth(options);
-  return service;
+  const handler = service.handler;
+  return {
+    ...service,
+    handler: async (request: Request) =>
+      xCallbackScope.run({}, async () => {
+        const response = await handler(request);
+        const identity = xCallbackScope.getStore()?.identity;
+        if (
+          identity &&
+          new URL(request.url).pathname === "/api/auth/callback/twitter"
+        ) {
+          const redirect = await issueXOnboarding(db, identity);
+          for (const cookie of response.headers.getSetCookie())
+            redirect.headers.append("set-cookie", cookie);
+          return redirect;
+        }
+        return response;
+      }),
+  };
 }

@@ -1,3 +1,4 @@
+import { onboardingDb } from "./helpers/onboarding-db";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -24,7 +25,7 @@ test("X identity transport requires a real confirmed email and uses immutable ID
   assert.equal(identity?.user.id, "1234");
   assert.equal(identity?.user.email, "person@example.com");
   assert.equal(identity?.user.emailVerified, true);
-  assert.match(observed, /confirmed_email/);
+  assert.match(observed, /profile_image_url/);
   assert.doesNotMatch(JSON.stringify(identity), /test-transport-token/);
 });
 test("X missing email, invalid ID and failed consent transport do not create fabricated identities", async () => {
@@ -305,9 +306,7 @@ test("Google and X OAuth callbacks create and return accounts while rejecting pr
       verification: [],
       rateLimit: [],
     };
-    const db = {
-      collection: () => ({ updateOne: async () => {} }),
-    } as unknown as import("mongodb").Db;
+    const { db } = onboardingDb();
     const service = createAccountAuth(db, memoryAdapter(store), async () => {});
     const { privateKey, publicKey } = generateKeyPairSync("rsa", {
       modulusLength: 2048,
@@ -430,9 +429,13 @@ test("Google and X OAuth callbacks create and return accounts while rejecting pr
     assert.equal(store.user.length, 2);
     assert.equal(store.account.length, 2);
     currentEmail = "";
+    subject = "12345";
+    result = await flow("twitter");
+    assert.match(result.headers.get("location") || "", /dashboard/);
     subject = "4321";
     result = await flow("twitter");
-    assert.match(result.headers.get("location") || "", /error/);
+    assert.match(result.headers.get("location") || "", /auth\/x-onboarding/);
+    assert.match(result.headers.get("set-cookie") || "", /HttpOnly/);
     assert.equal(store.user.length, 2);
     currentEmail = "x@example.com";
     subject = "conflicting-google-id";

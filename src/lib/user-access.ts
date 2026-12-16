@@ -1,13 +1,21 @@
+import { getSessionCookie } from "better-auth/cookies";
 import { headers } from "next/headers";
 import { auth } from "./auth";
 import { database } from "./store";
 export async function userAccess(allowPending = false) {
+  const requestHeaders = await headers();
+  if (!getSessionCookie(new Headers(requestHeaders)))
+    throw Error("UNAUTHORIZED");
   const service = await auth();
-  const session = await service.api.getSession({ headers: await headers() });
+  const session = await service.api.getSession({ headers: requestHeaders });
   if (!session) throw new Error("UNAUTHORIZED");
   const context = await service.$context;
   const user = await context.internalAdapter.findUserById(session.user.id);
-  if (!user || (user as { suspended?: boolean }).suspended)
+  if (
+    !user ||
+    !user.emailVerified ||
+    (user as { suspended?: boolean }).suspended
+  )
     throw new Error("UNAUTHORIZED");
   const db = await database();
   if (!db) throw new Error("UNAVAILABLE");
