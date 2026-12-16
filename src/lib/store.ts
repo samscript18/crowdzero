@@ -1,7 +1,13 @@
 import { MongoClient, type Db } from "mongodb";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
-import { emptyRaw, type RawData, type Snapshot, type Alert } from "./types";
+import {
+  emptyRaw,
+  type RawData,
+  type Snapshot,
+  type Alert,
+  type PricePoint,
+} from "./types";
 
 const mongoGlobal = globalThis as typeof globalThis & {
   crowdzeroMongo?: Promise<MongoClient>;
@@ -193,6 +199,63 @@ export async function saveRaw(raw: RawData) {
       .updateMany(
         { generation: { $ne: generation }, expiresAt: { $exists: false } },
         { $set: { expiresAt: new Date(Date.now() + 3600000) } },
+      );
+}
+/** Persist price refreshes without cloning every Centaur dataset generation. */
+export async function saveMarketPrices(
+  prices: PricePoint[],
+  coverage?: RawData["coverage"],
+) {
+  const db = await database();
+  if (!db)
+    return updateLocal((state) => {
+      const rows = new Map(
+        state.raw.prices.map((p) => [`${p.assetId}:${p.date}`, p]),
+      );
+      for (const p of prices) rows.set(`${p.assetId}:${p.date}`, p);
+      state.raw.prices = [...rows.values()];
+      if (coverage) state.raw.coverage = coverage;
+    });
+  const meta = await db
+    .collection("metadata")
+    .findOne({ _id: "sync" as never });
+  const generation = meta?.generation;
+  const col = db.collection(generation ? "prices_datasets" : "prices");
+  if (generation) {
+    await col.createIndex({ generation: 1, key: 1 }, { unique: true });
+    if (prices.length)
+      await col.bulkWrite(
+        prices.map((p) => {
+          const key = `${p.assetId}:${p.date}`;
+          return {
+            replaceOne: {
+              filter: { generation, key },
+              replacement: { ...p, generation, key },
+              upsert: true,
+            },
+          };
+        }),
+      );
+  } else if (prices.length) {
+    await col.createIndex({ assetId: 1, date: 1 }, { unique: true });
+    await col.bulkWrite(
+      prices.map((p) => ({
+        replaceOne: {
+          filter: { assetId: p.assetId, date: p.date },
+          replacement: p,
+          upsert: true,
+        },
+      })),
+    );
+  }
+  if (coverage && meta)
+    await db
+      .collection("metadata")
+      .updateOne(
+        generation
+          ? { _id: "sync" as never, generation }
+          : { _id: "sync" as never },
+        { $set: { coverage } },
       );
 }
 export async function readSnapshots(): Promise<Snapshot[]> {

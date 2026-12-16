@@ -1,4 +1,4 @@
-import { acquireLock, readRaw, saveRaw } from "../src/lib/store";
+import { acquireLock, readRaw, saveMarketPrices } from "../src/lib/store";
 import { refreshMarketHistory, marketMappings } from "../src/lib/market-data";
 import { materialize } from "../src/lib/materialized";
 const preview = !process.argv.includes("--apply");
@@ -28,7 +28,19 @@ try {
       result = await refreshMarketHistory(raw.assets, raw.prices);
     raw.prices = result.prices;
     raw.coverage = [
-      ...raw.coverage.filter((c) => c.resource !== "prices"),
+      ...raw.coverage.filter(
+        (c) => c.resource !== "prices" && c.resource !== "market-provider",
+      ),
+      ...(result.errors.length
+        ? [
+            {
+              resource: "market-provider",
+              complete: false,
+              rows: result.prices.length,
+              error: result.errors.join("; "),
+            },
+          ]
+        : []),
       {
         resource: "prices",
         complete: result.requested > 0 && !result.errors.length,
@@ -36,7 +48,7 @@ try {
         ...(result.errors.length ? { error: result.errors.join("; ") } : {}),
       },
     ];
-    await saveRaw(raw);
+    await saveMarketPrices(raw.prices, raw.coverage);
     await materialize(raw);
     console.log(
       JSON.stringify({
