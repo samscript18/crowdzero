@@ -7,6 +7,7 @@ import { adminAccess, sameOrigin } from "@/lib/user-access";
 import { connectionStatus } from "@/lib/connection-status";
 export function createAdministrationHandler(
   access: typeof adminAccess = adminAccess,
+  loadAlerts: typeof readAlerts = readAlerts,
 ) {
   return async function handler(
     request: Request,
@@ -67,6 +68,91 @@ export function createAdministrationHandler(
           }
         }
         if (section === "alerts") {
+          if (body.operation === "approve" || body.operation === "retry") {
+            if (
+              typeof body.alertId !== "string" ||
+              body.alertId.length > 200 ||
+              body.confirm !== "APPROVE_PUBLICATION" ||
+              process.env.PUBLISH_ALERTS !== "true" ||
+              !process.env.CENTAUR_DATA_PERMISSION_REFERENCE
+            )
+              return Response.json(
+                {
+                  error:
+                    "Publication requires explicit operator and source authorization",
+                },
+                { status: 403 },
+              );
+            const alert = (await loadAlerts()).find(
+              (a) => a.id === body.alertId,
+            );
+            if (!alert)
+              return Response.json(
+                { error: "Alert not found" },
+                { status: 404 },
+              );
+            await db
+              .collection("alertControls")
+              .createIndex({ alertId: 1 }, { unique: true });
+            let reset = 0;
+            if (body.operation === "retry") {
+              if (body.confirmProviderNotDelivered !== true)
+                return Response.json(
+                  { error: "Verify non-delivery before requesting a retry" },
+                  { status: 400 },
+                );
+              for (const [destination, delivery] of Object.entries(
+                alert.deliveries || {},
+              ))
+                if (
+                  delivery.status === "failed" &&
+                  !destination.includes(".")
+                ) {
+                  const result = await db.collection("alerts").updateOne(
+                    {
+                      id: alert.id,
+                      [`deliveries.${destination}.status`]: "failed",
+                    },
+                    { $unset: { [`deliveries.${destination}`]: "" } },
+                  );
+                  reset += result.modifiedCount;
+                }
+              if (!reset)
+                return Response.json(
+                  {
+                    error:
+                      "No definitively failed deliveries are eligible; sent, sending and unknown states are retained",
+                  },
+                  { status: 409 },
+                );
+            }
+            await db.collection("alertControls").updateOne(
+              { alertId: alert.id },
+              {
+                $set: {
+                  approvedAt: new Date(),
+                  actorId: user.id,
+                  suppressed: false,
+                },
+              },
+              { upsert: true },
+            );
+            await db.collection("adminAuditLogs").insertOne({
+              actorId: user.id,
+              action:
+                body.operation === "retry"
+                  ? "retry-failed-delivery"
+                  : "approve-publication",
+              targetId: alert.id,
+              reset,
+              createdAt: new Date(),
+            });
+            return Response.json(
+              { ok: true, eligibleForConfiguredWorker: true, reset },
+              { headers },
+            );
+          }
+
           if (
             typeof body.alertId !== "string" ||
             body.alertId.length > 200 ||
@@ -148,7 +234,7 @@ export function createAdministrationHandler(
         );
       }
       if (["alerts", "publications"].includes(section)) {
-        const alerts = (await readAlerts()).slice(-100).reverse();
+        const alerts = (await loadAlerts()).slice(-100).reverse();
         const controls = await db
           .collection("alertControls")
           .find({})
@@ -220,11 +306,22 @@ export function createAdministrationHandler(
           .sort({ _id: -1 })
           .limit(51)
           .toArray();
+        const accounts = await db
+          .collection("account")
+          .find(
+            { userId: { $in: rows.slice(0, 50).map((r) => r._id) } },
+            { projection: { userId: 1, providerId: 1 } },
+          )
+          .toArray();
         return Response.json(
           {
-            rows: rows
-              .slice(0, 50)
-              .map((r) => ({ ...r, id: String(r._id), _id: undefined })),
+            rows: rows.slice(0, 50).map((r) => ({
+              ...r,
+              id: String(r._id),
+              _id: undefined,
+              provider: accounts.find((a) => String(a.userId) === String(r._id))
+                ?.providerId,
+            })),
             next: rows.length > 50 ? String(rows[49]._id) : null,
           },
           { headers },

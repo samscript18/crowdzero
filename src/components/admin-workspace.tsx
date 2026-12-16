@@ -5,12 +5,13 @@ export function AdminWorkspace({ section }: { section: string }) {
   const [result, setResult] = useState<Record<string, unknown>>({}),
     [message, setMessage] = useState("Loading…"),
     [search, setSearch] = useState("");
-  async function load() {
+  async function load(cursor?: string) {
     const r = await fetch(
       "/api/administration/" +
         section +
         "?search=" +
-        encodeURIComponent(search),
+        encodeURIComponent(search) +
+        (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
     );
     if (!r.ok) {
       setMessage("Administrator access is required.");
@@ -91,9 +92,62 @@ export function AdminWorkspace({ section }: { section: string }) {
       {Array.isArray(result.rows) ? (
         result.rows.map((row: Record<string, unknown>, i) => (
           <article key={String(row.id || i)}>
-            <pre style={{ whiteSpace: "pre-wrap" }}>
-              {JSON.stringify(row, null, 2)}
-            </pre>
+            {section === "users" ? (
+              <>
+                <h2>{String(row.name || row.email)}</h2>
+                <p>
+                  {String(row.email)} · {String(row.role || "USER")} ·{" "}
+                  {row.suspended ? "Suspended" : "Active"}
+                </p>
+                <p>
+                  Registered: {String(row.createdAt)} · Authentication:{" "}
+                  {String(row.provider || "Unavailable")}
+                </p>
+              </>
+            ) : (
+              <pre style={{ whiteSpace: "pre-wrap" }}>
+                {JSON.stringify(row, null, 2)}
+              </pre>
+            )}
+            {["alerts", "publications"].includes(section) && (
+              <div className="public-actions">
+                {["approve", "retry"].map((operation) => (
+                  <button
+                    key={operation}
+                    onClick={async () => {
+                      if (
+                        !window.confirm(
+                          operation === "retry"
+                            ? "Confirm the provider did not deliver the failed publication. Sent, in-flight and unknown states cannot be retried."
+                            : "Approve this alert for the configured public publishing worker?",
+                        )
+                      )
+                        return;
+                      const r = await fetch("/api/administration/alerts", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          alertId: row.id,
+                          operation,
+                          confirm: "APPROVE_PUBLICATION",
+                          confirmProviderNotDelivered: operation === "retry",
+                        }),
+                      });
+                      setMessage(
+                        r.ok
+                          ? "Publication control recorded. The configured worker handles delivery."
+                          : "Operation rejected. Verify operator gates and delivery state.",
+                      );
+                      void load();
+                    }}
+                  >
+                    {operation === "retry"
+                      ? "Retry confirmed failed delivery"
+                      : "Approve publication"}
+                  </button>
+                ))}
+              </div>
+            )}
             {section === "alerts" && (
               <button
                 onClick={async () => {
@@ -134,6 +188,11 @@ export function AdminWorkspace({ section }: { section: string }) {
         <pre style={{ whiteSpace: "pre-wrap" }}>
           {JSON.stringify(result, null, 2)}
         </pre>
+      )}
+      {typeof result.next === "string" && (
+        <button onClick={() => void load(String(result.next))}>
+          Next page
+        </button>
       )}
     </main>
   );

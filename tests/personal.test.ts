@@ -203,6 +203,7 @@ test("Telegram linking rejects expired tokens and token replay", async () => {
             },
           }
         : {
+            findOne: async () => null,
             insertOne: async (row: unknown) => {
               links.push(row);
             },

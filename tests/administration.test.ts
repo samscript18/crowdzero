@@ -185,3 +185,85 @@ test("account export streams beyond ten thousand rows and excludes authenticatio
   assert.ok(!names.includes("telegramLinkTokens"));
   assert.match(response.headers.get("cache-control") || "", /no-store/);
 });
+
+test("publication retries preserve sent and ambiguous deliveries and reset only confirmed failures", async () => {
+  const oldPublish = process.env.PUBLISH_ALERTS,
+    oldPermission = process.env.CENTAUR_DATA_PERMISSION_REFERENCE;
+  process.env.PUBLISH_ALERTS = "true";
+  process.env.CENTAUR_DATA_PERMISSION_REFERENCE = "isolated-permission-record";
+  try {
+    const deliveries: Record<string, { status: string }> = {
+      x: { status: "sent" },
+      "telegram:1": { status: "failed" },
+      "telegram:2": { status: "unknown" },
+      "telegram:3": { status: "sending" },
+    };
+    const reset: string[] = [];
+    const logs: unknown[] = [];
+    const access = (async () => ({
+      user: { id: "operator" },
+      service: { $context: Promise.resolve({ internalAdapter: {} }) },
+      db: {
+        collection: (name: string) => ({
+          createIndex: async () => {},
+          insertOne: async (log: unknown) => logs.push(log),
+          updateOne: async (
+            query: Record<string, unknown>,
+            update: { $unset?: Record<string, unknown> },
+          ) => {
+            if (name === "alerts" && update.$unset) {
+              const key = Object.keys(update.$unset)[0].slice(
+                "deliveries.".length,
+              );
+              assert.equal(deliveries[key]?.status, "failed");
+              reset.push(key);
+              delete deliveries[key];
+              return { modifiedCount: 1 };
+            }
+            return { modifiedCount: 1 };
+          },
+        }),
+      },
+    })) as unknown as typeof adminAccess;
+    const load = (async () => [
+      { id: "alert-1", deliveries },
+    ]) as unknown as typeof import("../src/lib/store").readAlerts;
+    const handler = createAdministrationHandler(access, load);
+    const args = { params: Promise.resolve({ section: "alerts" }) };
+    const response = await handler(
+      request("administration/alerts", {
+        operation: "retry",
+        alertId: "alert-1",
+        confirm: "APPROVE_PUBLICATION",
+        confirmProviderNotDelivered: true,
+      }),
+      args,
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(reset, ["telegram:1"]);
+    assert.equal(deliveries.x.status, "sent");
+    assert.equal(deliveries["telegram:2"].status, "unknown");
+    assert.equal(deliveries["telegram:3"].status, "sending");
+    assert.equal(logs.length, 1);
+    assert.equal(
+      (
+        await handler(
+          request("administration/alerts", {
+            operation: "retry",
+            alertId: "alert-1",
+            confirm: "APPROVE_PUBLICATION",
+            confirmProviderNotDelivered: true,
+          }),
+          args,
+        )
+      ).status,
+      409,
+    );
+  } finally {
+    if (oldPublish === undefined) delete process.env.PUBLISH_ALERTS;
+    else process.env.PUBLISH_ALERTS = oldPublish;
+    if (oldPermission === undefined)
+      delete process.env.CENTAUR_DATA_PERMISSION_REFERENCE;
+    else process.env.CENTAUR_DATA_PERMISSION_REFERENCE = oldPermission;
+  }
+});

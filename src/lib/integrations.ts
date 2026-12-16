@@ -119,6 +119,7 @@ export async function runTool(name: string, args: Record<string, unknown>) {
   throw new Error("Unknown tool");
 }
 export interface Subscription {
+  accountLinked?: boolean;
   chatId: string;
   traderIds: number[];
   assetIds: number[];
@@ -262,15 +263,25 @@ async function deliverAlerts() {
         .findOne({ alertId: a.id, suppressed: true })
     )
       continue;
+    if (
+      process.env.PUBLICATION_APPROVAL_REQUIRED === "true" &&
+      !(await db.collection("alertControls").findOne({
+        alertId: a.id,
+        approvedAt: { $exists: true },
+        suppressed: false,
+      }))
+    )
+      continue;
     const destinations = new Set<string>();
     if (process.env.TELEGRAM_CHANNEL_ID)
       destinations.add(process.env.TELEGRAM_CHANNEL_ID);
     for (const s of subs)
       if (
-        (!s.traderIds.length && !s.assetIds.length && !s.themes.length) ||
-        s.traderIds.some((id) => a.traderIds.includes(id)) ||
-        (a.assetId && s.assetIds.includes(a.assetId)) ||
-        (a.theme && s.themes.includes(a.theme))
+        !s.accountLinked &&
+        ((!s.traderIds.length && !s.assetIds.length && !s.themes.length) ||
+          s.traderIds.some((id) => a.traderIds.includes(id)) ||
+          (a.assetId && s.assetIds.includes(a.assetId)) ||
+          (a.theme && s.themes.includes(a.theme)))
       )
         destinations.add(s.chatId);
     for (const chat of destinations) {

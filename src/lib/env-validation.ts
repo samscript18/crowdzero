@@ -99,5 +99,16 @@ export function environmentIssues(
       }
     }
   }
+  for (const flag of [
+    "PERSONAL_ALERT_DELIVERY_ENABLED",
+    "PUBLICATION_APPROVAL_REQUIRED",
+    "CENTAUR_SYNC_AUTHORIZED",
+  ])
+    if (env[flag] !== undefined && !["true", "false"].includes(env[flag]!))
+      issues.push(`${flag} must be true or false`);
+  if (env.CENTAUR_SYNC_AUTHORIZED === "true")
+    requireKeys(["CENTAUR_DATA_PERMISSION_REFERENCE"]);
+  if (env.PERSONAL_ALERT_DELIVERY_ENABLED === "true")
+    requireKeys(["APP_URL", "MONGODB_URI", "BETTER_AUTH_SECRET"]);
   return issues;
 }

@@ -1,3 +1,4 @@
+import { synchronizeTelegramPreferences } from "./telegram-link";
 import { refreshUserNotifications } from "./personal-notifications";
 import { boundedJson } from "./request-body";
 import { z } from "zod";
@@ -82,6 +83,7 @@ export function createUserHandler(
               name: user.name,
               email: user.email,
               createdAt: user.createdAt,
+              image: user.image,
               provider: (
                 await (
                   await service.$context
@@ -352,6 +354,8 @@ export function createUserHandler(
           { upsert: true },
         );
       } else throw new Error("INVALID");
+      if (["following", "watchlists", "preferences"].includes(resource))
+        await synchronizeTelegramPreferences(db, userId);
       return Response.json({ ok: true }, { headers: noStore });
     } catch (error) {
       const reason = error instanceof Error ? error.message : "";

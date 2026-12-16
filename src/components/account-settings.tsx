@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { safeUrl } from "@/lib/public-utils";
 export function AccountSettings({
   profile,
 }: {
@@ -30,6 +31,14 @@ export function AccountSettings({
   }
   return (
     <section>
+      {typeof profile.image === "string" && safeUrl(profile.image) && (
+        <img
+          src={safeUrl(profile.image)!}
+          width={64}
+          height={64}
+          alt="Your profile avatar"
+        />
+      )}
       <p>Authentication method: {String(profile.provider || "unavailable")}</p>
       <p>Created: {String(profile.createdAt || "unavailable")}</p>
       <form

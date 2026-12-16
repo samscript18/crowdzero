@@ -1,4 +1,7 @@
-import { redeemTelegramLink } from "@/lib/telegram-link";
+import {
+  redeemTelegramLink,
+  setLinkedTelegramEnabled,
+} from "@/lib/telegram-link";
 import {
   subscription,
   saveSubscription,
@@ -39,6 +42,7 @@ export async function POST(r: Request) {
       { command, words } = parseTelegramCommand(m.text),
       s = (await subscription(chatId)) ?? {
         chatId,
+        accountLinked: false,
         traderIds: [],
         assetIds: [],
         themes: [],
@@ -55,9 +59,11 @@ export async function POST(r: Request) {
         ? "Your CROWDZERO account is connected."
         : "This linking request is invalid, expired or already used.";
     } else if (command === "/start") {
+      await setLinkedTelegramEnabled(chatId, true);
       s.active = true;
       await saveSubscription(s);
     } else if (command === "/stop") {
+      await setLinkedTelegramEnabled(chatId, false);
       s.active = false;
       await saveSubscription(s);
       reply = "Personal alerts paused.";
@@ -68,6 +74,12 @@ export async function POST(r: Request) {
         assets: s.assetIds,
         themes: s.themes,
       });
+    } else if (
+      s.accountLinked &&
+      (command === "/follow" || command === "/unfollow")
+    ) {
+      reply =
+        "Manage your linked account follows and alert preferences in the CROWDZERO workspace.";
     } else if (command === "/follow" || command === "/unfollow") {
       const [type, ...rest] = words,
         value = rest.join(" "),
