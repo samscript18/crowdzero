@@ -1,82 +1,6 @@
-import { createHmac, randomBytes } from "node:crypto";
-
-const enc = (value: string) =>
-  encodeURIComponent(value).replace(
-    /[!'()*]/g,
-    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-
-export type XOAuth1Credentials = {
-  apiKey: string;
-  apiKeySecret: string;
-  accessToken: string;
-  accessTokenSecret: string;
-};
-
-export function oauth1Authorization(
-  method: string,
-  url: string,
-  credentials: XOAuth1Credentials,
-  now = Date.now(),
-  nonce = randomBytes(18).toString("hex"),
-) {
-  const u = new URL(url);
-  const params: [string, string][] = [
-    ...u.searchParams.entries(),
-    ["oauth_consumer_key", credentials.apiKey],
-    ["oauth_nonce", nonce],
-    ["oauth_signature_method", "HMAC-SHA1"],
-    ["oauth_timestamp", String(Math.floor(now / 1000))],
-    ["oauth_token", credentials.accessToken],
-    ["oauth_version", "1.0"],
-  ];
-  const normalized = params
-    .map(([k, v]) => [enc(k), enc(v)] as const)
-    .sort(([ak, av], [bk, bv]) => ak.localeCompare(bk) || av.localeCompare(bv))
-    .map(([k, v]) => `${k}=${v}`)
-    .join("&");
-  const base = [
-    method.toUpperCase(),
-    enc(`${u.origin}${u.pathname}`),
-    enc(normalized),
-  ].join("&");
-  const key = `${enc(credentials.apiKeySecret)}&${enc(credentials.accessTokenSecret)}`;
-  const signature = createHmac("sha1", key).update(base).digest("base64");
-  const headerParams: Record<string, string> = Object.fromEntries(
-    params.filter(([k]) => k.startsWith("oauth_") && k !== "oauth_signature"),
-  );
-  headerParams.oauth_signature = signature;
-  return `OAuth ${Object.entries(headerParams)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${enc(k)}="${enc(v)}"`)
-    .join(", ")}`;
-}
-
-export function oauth1Credentials(
-  env: Record<string, string | undefined>,
-): XOAuth1Credentials | null {
-  const values = [
-    env.X_API_KEY,
-    env.X_API_KEY_SECRET,
-    env.X_ACCESS_TOKEN,
-    env.X_ACCESS_TOKEN_SECRET,
-  ];
-  if (values.every((v) => !v?.trim())) return null;
-  if (values.some((v) => !v?.trim()))
-    throw new Error("All four X OAuth 1.0a credentials are required");
-  return {
-    apiKey: values[0]!,
-    apiKeySecret: values[1]!,
-    accessToken: values[2]!,
-    accessTokenSecret: values[3]!,
-  };
-}
-
 export type XPublisher = {
   fetcher?: typeof fetch;
-  credentials: XOAuth1Credentials | null;
-  bearerToken?: string;
-  mediaBearerToken?: string;
+  userAccessToken: string;
   appUrl: string;
 };
 
@@ -89,24 +13,14 @@ export class XAmbiguousError extends Error {
 
 export async function publishXPost(
   options: XPublisher,
-  input: { text: string; cardPath?: string },
+  input: { text: string; cardPath?: string; idempotencyKey?: string },
 ) {
   const fetcher = options.fetcher ?? fetch;
   const postUrl = "https://api.x.com/2/tweets";
-  if (!options.credentials && !options.bearerToken)
-    throw new Error("X publishing credentials are not configured");
-  const headers = (url: string, method: string) => ({
-    authorization: options.credentials
-      ? oauth1Authorization(method, url, options.credentials)
-      : `Bearer ${options.bearerToken}`,
-    "content-type": "application/json",
-  });
+  if (!options.userAccessToken)
+    throw new Error("X OAuth 2 user token is required for API v2 publishing");
   let mediaId: string | undefined;
   if (input.cardPath) {
-    if (!options.mediaBearerToken)
-      throw new Error(
-        "X_USER_ACCESS_TOKEN with media.write is required for image posts",
-      );
     const cardUrl = new URL(input.cardPath, options.appUrl);
     if (cardUrl.origin !== new URL(options.appUrl).origin)
       throw new Error("X card URL must use APP_URL origin");
@@ -118,7 +32,7 @@ export async function publishXPost(
     const upload = await fetcher("https://api.x.com/2/media/upload", {
       method: "POST",
       headers: {
-        authorization: `Bearer ${options.mediaBearerToken}`,
+        authorization: `Bearer ${options.userAccessToken}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
@@ -134,7 +48,13 @@ export async function publishXPost(
   }
   const response = await fetcher(postUrl, {
     method: "POST",
-    headers: headers(postUrl, "POST"),
+    headers: {
+      authorization: `Bearer ${options.userAccessToken}`,
+      "content-type": "application/json",
+      ...(input.idempotencyKey
+        ? { "idempotency-key": input.idempotencyKey }
+        : {}),
+    },
     body: JSON.stringify({
       text: input.text,
       ...(mediaId ? { media: { media_ids: [mediaId] } } : {}),

@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { analyze } from "./service";
 import { database, readAlerts, saveAlert, acquireLock } from "./store";
 import { exposure } from "./engines";
 import type { Alert, Window } from "./types";
 import { fullReputation } from "./materialized";
-import { oauth1Credentials, publishXPost, XAmbiguousError } from "./x-api";
+import { publishXPost, XAmbiguousError } from "./x-api";
 export const toolDefinitions = [
   {
     name: "get_trader_score",
@@ -172,6 +173,9 @@ export function xAlertText(a: Alert) {
   const title = `CROWDZERO · ${a.title}\n${a.summary}`;
   return `${title.slice(0, Math.max(0, 280 - suffix.length))}${suffix}`;
 }
+function xIdempotencyKey(alertId: string) {
+  return `crowdzero-${createHash("sha256").update(alertId).digest("hex")}`;
+}
 export async function publishXAlertForOperator(alertId: string) {
   const alert = (await readAlerts()).find((a) => a.id === alertId);
   if (!alert || alert.kind !== "divergence")
@@ -180,10 +184,9 @@ export async function publishXAlertForOperator(alertId: string) {
     ["sent", "sending", "unknown"].includes(alert.deliveries?.x?.status ?? "")
   )
     throw new Error("This alert already has a sent or ambiguous X delivery");
-  const credentials = oauth1Credentials(process.env);
   if (!process.env.X_USER_ACCESS_TOKEN)
     throw new Error(
-      "X_USER_ACCESS_TOKEN with media.write is required for the operator card post",
+      "X_USER_ACCESS_TOKEN with tweet.write and media.write is required for the operator card post",
     );
   alert.deliveries = {
     ...alert.deliveries,
@@ -193,14 +196,12 @@ export async function publishXAlertForOperator(alertId: string) {
   try {
     const result = await publishXPost(
       {
-        credentials,
-        bearerToken:
-          process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN,
-        mediaBearerToken: process.env.X_USER_ACCESS_TOKEN,
+        userAccessToken: process.env.X_USER_ACCESS_TOKEN,
         appUrl: process.env.APP_URL ?? "http://localhost:3000",
       },
       {
         text: xAlertText(alert),
+        idempotencyKey: xIdempotencyKey(alert.id),
         cardPath: process.env.X_USER_ACCESS_TOKEN
           ? `/api/cards/${encodeURIComponent(alert.id)}`
           : undefined,
@@ -301,11 +302,7 @@ async function deliverAlerts() {
       }
       await saveAlert(a);
     }
-    const xConfigured = !!(
-      process.env.X_API_KEY ||
-      process.env.X_USER_ACCESS_TOKEN ||
-      process.env.X_BEARER_TOKEN
-    );
+    const xConfigured = !!process.env.X_USER_ACCESS_TOKEN;
     const priorX = a.deliveries?.x;
     if (
       xConfigured &&
@@ -318,17 +315,14 @@ async function deliverAlerts() {
       };
       await saveAlert(a);
       try {
-        const credentials = oauth1Credentials(process.env);
         let result = await publishXPost(
           {
-            credentials,
-            bearerToken:
-              process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN,
-            mediaBearerToken: process.env.X_USER_ACCESS_TOKEN,
+            userAccessToken: process.env.X_USER_ACCESS_TOKEN!,
             appUrl: process.env.APP_URL ?? "http://localhost:3000",
           },
           {
             text: xAlertText(a),
+            idempotencyKey: xIdempotencyKey(a.id),
             cardPath: process.env.X_USER_ACCESS_TOKEN
               ? `/api/cards/${encodeURIComponent(a.id)}`
               : undefined,
@@ -339,14 +333,12 @@ async function deliverAlerts() {
           await new Promise((resolve) => setTimeout(resolve, delay));
           result = await publishXPost(
             {
-              credentials,
-              bearerToken:
-                process.env.X_USER_ACCESS_TOKEN || process.env.X_BEARER_TOKEN,
-              mediaBearerToken: process.env.X_USER_ACCESS_TOKEN,
+              userAccessToken: process.env.X_USER_ACCESS_TOKEN!,
               appUrl: process.env.APP_URL ?? "http://localhost:3000",
             },
             {
               text: xAlertText(a),
+              idempotencyKey: xIdempotencyKey(a.id),
               cardPath: process.env.X_USER_ACCESS_TOKEN
                 ? `/api/cards/${encodeURIComponent(a.id)}`
                 : undefined,

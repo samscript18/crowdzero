@@ -113,4 +113,4 @@ CROWDZERO is a Next.js full-stack application. API routes, webhooks, report-card
 
 ## X publishing
 
-Text posts are signed with the configured OAuth 1.0a user-context key/token pair. Card uploads use X API v2 and require an OAuth 2 user token with `media.write`; the report card is attached to the post. Publishing is gated by `PUBLISH_ALERTS=false`. To deliberately publish one stored divergence card after approval, see [X setup](docs/integration-setup.md#x).
+X API v2 post creation and media upload use `X_USER_ACCESS_TOKEN` with `tweet.write` and `media.write`, as specified in the current X endpoint docs. OAuth 1.0a app/token credentials are not used for these v2 write endpoints. Publishing is gated by `PUBLISH_ALERTS=false`. To deliberately publish one stored divergence card after approval, see [X setup](docs/integration-setup.md#x).
