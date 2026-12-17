@@ -17,7 +17,8 @@ import {
 const tooltip = {
   background: "var(--panel)",
   border: "1px solid var(--line)",
-  borderRadius: 10,
+  borderRadius: 12,
+  boxShadow: "0 6px 20px #081b141a",
   color: "var(--ivory)",
   fontSize: 12,
 };
@@ -47,11 +48,15 @@ export function HistoryChart({
         >
           <defs>
             <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--lime)" stopOpacity={0.2} />
+              <stop offset="0%" stopColor="var(--lime)" stopOpacity={0.3} />
               <stop offset="100%" stopColor="var(--lime)" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="var(--line)" vertical={false} />
+          <CartesianGrid
+            stroke="var(--line)"
+            strokeDasharray="3 5"
+            vertical={false}
+          />
           <XAxis
             dataKey="date"
             tick={{ fill: "var(--muted)", fontSize: 10 }}
@@ -71,7 +76,7 @@ export function HistoryChart({
               type="monotone"
               dataKey={key}
               stroke={i === 0 && keys.length > 1 ? "#77877e" : "var(--lime)"}
-              strokeWidth={2}
+              strokeWidth={2.5}
               fill={i === keys.length - 1 ? `url(#${gradient})` : "transparent"}
               isAnimationActive={!reduced}
               animationDuration={1100}
@@ -97,7 +102,11 @@ export function CalibrationChart({
     <div style={{ height: 250, minWidth: 0 }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ left: -20, right: 10 }}>
-          <CartesianGrid stroke="var(--line)" vertical={false} />
+          <CartesianGrid
+            stroke="var(--line)"
+            strokeDasharray="3 5"
+            vertical={false}
+          />
           <XAxis
             dataKey="bucket"
             tick={{ fill: "var(--muted)", fontSize: 11 }}
@@ -112,7 +121,7 @@ export function CalibrationChart({
           <ReferenceLine y={50} stroke="#657568" strokeDasharray="4 4" />
           <Bar
             dataKey="hitRate"
-            radius={[4, 4, 0, 0]}
+            radius={[6, 6, 0, 0]}
             isAnimationActive={!reduced}
             animationDuration={1100}
           >

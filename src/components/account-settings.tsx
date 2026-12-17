@@ -3,6 +3,7 @@ import { telegramChannelUrl } from "@/lib/telegram-public";
 import { SessionLoader } from "./session-loader";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { safeUrl } from "@/lib/public-utils";
 import { useWorkspace } from "./workspace-shell";
 import {
@@ -194,6 +195,14 @@ export function AccountSettings({
             >
               <I size={17} />
               {String(label)}
+              {activeTab === id && (
+                <motion.span
+                  aria-hidden="true"
+                  className="account-tab-indicator"
+                  layoutId="account-tab-indicator"
+                  transition={{ type: "spring", stiffness: 460, damping: 40 }}
+                />
+              )}
             </button>
           );
         })}

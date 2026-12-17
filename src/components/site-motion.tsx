@@ -16,28 +16,38 @@ export function SiteMotion() {
     const animations = new Set<Animation>();
     const observer = new IntersectionObserver(
       (entries) => {
+        const siblings = new Map<Element, number>();
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return;
           if (motionPreference.matches) {
             observer.unobserve(entry.target);
             return;
           }
+          const parent = entry.target.parentElement;
+          const order = parent ? (siblings.get(parent) ?? 0) : 0;
+          if (parent) siblings.set(parent, order + 1);
           const animation = entry.target.animate(
             [
-              { opacity: 0, transform: "translateY(16px)" },
-              { opacity: 1, transform: "translateY(0)" },
+              { opacity: 0.55, translate: "0 12px" },
+              { opacity: 1, translate: "0 0" },
             ],
-            { duration: 650, easing: "cubic-bezier(.2,.7,.2,1)" },
+            {
+              duration: 480,
+              delay: Math.min(order, 3) * 52,
+              fill: "backwards",
+              easing: "cubic-bezier(.16,1,.3,1)",
+            },
           );
           animations.add(animation);
-          animation.onfinish = () => animations.delete(animation);
+          animation.onfinish = animation.oncancel = () =>
+            animations.delete(animation);
           observer.unobserve(entry.target);
         });
       },
       { threshold: 0.06 },
     );
     const selector =
-      ".public-section, .public-engine, .public-grid article, .public-article section, .editorial-section, .resource-strip, .admin-record, .personal-row, .account-section, .report-card";
+      ".public-section > h2, .public-engine, .public-grid article, .public-article section, .editorial-section, .resource-strip a, .admin-record, .personal-row, .account-section .panel-head, .report-card";
     const observed = new WeakSet<Element>();
     function observe(element: Element) {
       if (!observed.has(element)) {
@@ -50,7 +60,7 @@ export function SiteMotion() {
     const updates = new MutationObserver((records) => {
       records.forEach((record) =>
         record.addedNodes.forEach((node) => {
-          if (!(node instanceof Element)) return;
+          if (!(node instanceof HTMLElement)) return;
           if (node.matches(selector)) observe(node);
           node.querySelectorAll(selector).forEach(observe);
         }),

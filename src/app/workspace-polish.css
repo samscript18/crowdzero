@@ -1369,3 +1369,133 @@
   font-size: 12px;
   line-height: 1.7;
 }
+
+/* Navigation stays visually distinct from the working surface in both themes. */
+:root .workspace-app .sidebar {
+  --muted: #a8beb0;
+  --ivory: #eff6ec;
+  --line: #344c3e;
+  --lime: #d1f19a;
+  --panel2: #233c2e;
+  color: var(--ivory);
+  background: linear-gradient(150deg, #162e23, #102219 74%);
+  border-right-color: #284434;
+}
+.workspace-app .sidebar .brand {
+  color: var(--ivory);
+}
+.workspace-app .sidebar :is(.nav a, .sidebar-note) {
+  color: var(--muted);
+}
+.workspace-app .sidebar .nav a:hover {
+  color: var(--ivory);
+  background: var(--panel2);
+}
+.workspace-app .sidebar .nav a.active {
+  color: #e2f9c0;
+  background: #314b35;
+  box-shadow: inset 3px 0 #cdf38e;
+}
+.workspace-app .sidebar :is(.mini, .badge.neutral) {
+  background: #354d3d;
+  color: #d7eac9;
+}
+.workspace-app .sidebar a:focus-visible {
+  outline-color: #d1f19a;
+}
+.workspace-app .page-head h1 {
+  font-size: clamp(32px, 3.3vw, 50px);
+  line-height: 1.06;
+  letter-spacing: -0.058em;
+}
+.workspace-app .page-head .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.workspace-app .page-head .eyebrow::before {
+  content: "";
+  height: 2px;
+  width: 20px;
+  background: var(--lime);
+}
+.workspace-app :is(.panel, .admin-record, .report-card, .personal-row, .stat) {
+  box-shadow:
+    0 2px 4px #0b211105,
+    0 10px 25px #0b211107;
+}
+.workspace-app .workspace-context {
+  background: linear-gradient(115deg, var(--panel) 25%, var(--panel2));
+}
+.workspace-app .panel-head {
+  background: linear-gradient(
+    105deg,
+    var(--panel),
+    color-mix(in srgb, var(--panel2) 58%, var(--panel))
+  );
+  border-bottom: 1px solid var(--line);
+}
+.workspace-app .panel-head h2 {
+  font-size: clamp(17px, 1.4vw, 21px);
+  letter-spacing: -0.035em;
+}
+.workspace-app .stat::before {
+  display: none;
+}
+.workspace-app .stat-top {
+  align-items: center;
+  gap: 8px;
+}
+.workspace-app .stat-top svg {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  color: var(--lime);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.workspace-app .stat-value {
+  font-size: clamp(28px, 2.6vw, 42px);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.workspace-app .context-copy .context-label {
+  letter-spacing: 0.12em;
+}
+.workspace-app .admin-navigation a.active {
+  box-shadow: inset 0 -2px var(--lime);
+}
+.workspace-app :is(.reading, td, .follow-metrics dd) {
+  font-variant-numeric: tabular-nums;
+}
+.workspace-app .empty-icon {
+  border-radius: 50%;
+}
+.workspace-app .chart-empty {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent 0 31px,
+    color-mix(in srgb, var(--line) 50%, transparent) 31px 32px
+  );
+}
+.loading-screen .state-symbol {
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-dropdown[open] .account-menu,
+  .public-mobile-menu[open] nav {
+    transform-origin: top right;
+    animation: menu-unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes menu-unfold {
+    from {
+      opacity: 0.2;
+      transform: translateY(-6px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

@@ -1,5 +1,8 @@
+import { useId } from "react";
+
 /** Abstract diagrams explain the product; they contain no market measurements. */
 export function EvidenceArt({ variant = "overview" }: { variant?: string }) {
+  const gradient = useId();
   const kind = [
     "traders",
     "following",
@@ -27,7 +30,7 @@ export function EvidenceArt({ variant = "overview" }: { variant?: string }) {
       <svg viewBox="0 0 400 260" fill="none">
         <defs>
           <linearGradient
-            id={`art-${variant}`}
+            id={gradient}
             x1="0"
             y1="0"
             x2="400"
@@ -38,8 +41,33 @@ export function EvidenceArt({ variant = "overview" }: { variant?: string }) {
             <stop offset="1" stopColor="#6ebba8" />
           </linearGradient>
         </defs>
+        <path
+          className="art-registration"
+          d="M18 36V20h16m332 0h16v16m0 188v16h-16m-332 0H18v-16"
+        />
+        <g className="art-scale">
+          {Array.from({ length: 33 }, (_, i) => (
+            <path key={i} d={`M${40 + i * 10} 228v-${i % 4 === 0 ? 6 : 3}`} />
+          ))}
+        </g>
         {kind === "exposure" ? (
           <>
+            <g className="art-orbits">
+              <ellipse
+                cx="200"
+                cy="130"
+                rx="129"
+                ry="71"
+                transform="rotate(-18 200 130)"
+              />
+              <ellipse
+                cx="200"
+                cy="130"
+                rx="113"
+                ry="55"
+                transform="rotate(27 200 130)"
+              />
+            </g>
             {[
               [70, 70],
               [200, 40],
@@ -55,6 +83,7 @@ export function EvidenceArt({ variant = "overview" }: { variant?: string }) {
             ))}
             <circle className="art-halo" cx="200" cy="130" r="46" />
             <circle className="art-node" cx="200" cy="130" r="25" />
+            <circle cx="200" cy="130" r="9" fill="#d5fa87" />
           </>
         ) : kind === "reputation" ? (
           <>
@@ -75,7 +104,7 @@ export function EvidenceArt({ variant = "overview" }: { variant?: string }) {
             ))}
             <path
               className="art-trace"
-              stroke={`url(#art-${variant})`}
+              stroke={`url(#${gradient})`}
               d="M40 195 80 170 120 185 160 125 200 140 240 80 280 100 320 50 360 65"
             />
             <path

@@ -3,7 +3,7 @@ import {
   BookOpen,
   Code2,
   Layers3,
-  ShieldCheck,
+  ArrowUpRight,
   Mail,
   ChevronDown,
 } from "lucide-react";
@@ -15,6 +15,8 @@ const legal = [
   "terms",
   "terms-of-service",
   "cookies",
+  "cookie-policy",
+  "acceptable-use",
   "disclaimer",
   "risk-disclosure",
 ];
@@ -64,9 +66,16 @@ export function PublicArticle({
           {!isLegal && (
             <Link
               className="editorial-link"
-              href={isDocs ? "/docs" : "/dashboard"}
+              href={
+                page === "docs" ? "#section-0" : isDocs ? "/docs" : "/dashboard"
+              }
             >
-              {isDocs ? "Explore the documentation" : "Open the workspace"}
+              {page === "docs"
+                ? "Go to quick start"
+                : isDocs
+                  ? "Explore the documentation"
+                  : "Open the workspace"}
+              <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           )}
         </div>
@@ -83,14 +92,6 @@ export function PublicArticle({
               {s.title}
             </a>
           ))}
-          <div className="index-note">
-            <ShieldCheck size={20} />
-            <p>
-              Every result has limits.
-              <br />
-              Check the details behind it.
-            </p>
-          </div>
         </aside>
         <div className="editorial-body">
           {a.sections.map((s, i) =>
@@ -162,7 +163,6 @@ export function PublicArticle({
                                 "Telegram · X",
                               ][i % 3]}
                       </code>
-                      <span>REFERENCE</span>
                     </div>
                   )}
                 </div>
@@ -199,6 +199,7 @@ export function PublicArticle({
             <Link key={String(href)} href={String(href)}>
               <I size={22} />
               <span>{String(title)}</span>
+              <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
           );
         })}

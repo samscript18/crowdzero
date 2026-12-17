@@ -5,6 +5,8 @@ import "./globals.css";
 import "./design.css";
 import "./refinements.css";
 import "./workspace-polish.css";
+import "./landing-hero.css";
+import "./surface-layout.css";
 import localFont from "next/font/local";
 import { SiteMotion } from "@/components/site-motion";
 const sans = localFont({

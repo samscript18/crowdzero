@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  ArrowUpRight,
   Fingerprint,
   ScanLine,
   Layers3,
@@ -185,20 +186,19 @@ export function WorkspaceContext({
     >
       <div className="context-copy">
         <span className="context-label">
-          <Icon size={15} />
+          <Icon size={16} aria-hidden="true" />
           {c.label}
         </span>
         <h2>{c.title}</h2>
         <p>{c.text}</p>
-        <Link href={c.href}>{c.cta}</Link>
+        <Link href={c.href}>
+          {c.cta} <ArrowUpRight size={15} aria-hidden="true" />
+        </Link>
       </div>
       {!compact && <EvidenceArt variant={page} />}
       <div className="context-steps">
-        {c.steps.map((s, i) => (
-          <span key={s}>
-            <b>0{i + 1}</b>
-            {s}
-          </span>
+        {c.steps.map((s) => (
+          <span key={s}>{s}</span>
         ))}
       </div>
     </section>

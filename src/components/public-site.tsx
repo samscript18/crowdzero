@@ -1,10 +1,16 @@
 import { telegramChannelUrl } from "@/lib/telegram-public";
 import { ThemeToggle } from "./theme-provider";
 import { BrandMark } from "./brand-mark";
+import { OpticalIllustration } from "./optical-illustration";
 import { EvidenceArt } from "./evidence-art";
 import {
   Layers3,
   ScanLine,
+  ArrowRight,
+  Split,
+  Network,
+  History,
+  Fingerprint,
   ShieldCheck,
   ChevronDown,
   Send,
@@ -152,15 +158,12 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
 export function Landing() {
   return (
     <PublicShell>
-      <main id="main">
+      <main id="main" className="landing-page">
         <section className="public-hero">
           <div className="hero-copy">
-            <p className="public-eyebrow">A CLEARER VIEW OF SOCIAL TRADING</p>
+            <p className="public-eyebrow">Social trading intelligence</p>
             <h1>
-              Don’t just follow
-              <br />
-              the crowd.
-              <br />
+              <span>Don’t just follow</span> <span>the crowd.</span>{" "}
               <em>Know who beats it.</em>
             </h1>
             <p className="public-lead">
@@ -169,52 +172,46 @@ export function Landing() {
             </p>
             <div className="public-actions">
               <Link className="public-button" href="/dashboard">
-                Explore the platform{" "}
+                Explore the platform <ArrowRight size={17} aria-hidden="true" />
               </Link>
-              <Link href="/how-it-works">Learn how it works</Link>
+              <Link className="hero-guide-link" href="/how-it-works">
+                Learn how it works <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>
             </div>
           </div>
-          <div className="hero-evidence">
-            <div className="hero-evidence-top">
-              <BrandMark />
-              <span>SEE HOW TRADERS CONNECT</span>
-              <span className="diagram-tag">HOW IT WORKS</span>
-            </div>
-            <EvidenceArt variant="exposure" />
-            <div className="hero-evidence-bottom">
-              <span>See individual trades</span>
-              <strong>and the risks they share.</strong>
-              <div>
-                <span>REPUTATION</span>
-                <span>CONSENSUS</span>
-                <span>EXPOSURE</span>
-              </div>
-            </div>
-          </div>
-          <div
-            className="public-illustration"
-            aria-label="Product workflow illustration"
-          >
-            <span>GET THE FULL PICTURE BEFORE YOU DECIDE</span>
-            <div>
-              {[
-                "Trader track records",
-                "What traders are buying",
-                "Risks they share",
-                "Past results",
-              ].map((x, i) => (
-                <p key={x}>
-                  <small>0{i + 1}</small>
-                  {x}
-                </p>
-              ))}
-            </div>
-            <small>
-              How the platform works. These are illustrations, not live results.
-            </small>
-          </div>
+          <OpticalIllustration />
         </section>
-        <section className="public-section">
+        <nav
+          className="platform-guide"
+          aria-label="Product workflow illustration"
+        >
+          <div className="platform-guide-links">
+            {[
+              {
+                title: "Trader track records",
+                slug: "reputation",
+                Icon: Fingerprint,
+              },
+              {
+                title: "What traders are buying",
+                slug: "consensus",
+                Icon: Split,
+              },
+              { title: "Risks they share", slug: "exposure", Icon: Network },
+              { title: "Past results", slug: "proof", Icon: History },
+            ].map(({ title, slug, Icon }) => (
+              <Link key={slug} href={`/features/${slug}`}>
+                <Icon size={20} aria-hidden="true" />
+                <span>{title}</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+          <small>
+            How the platform works. These are illustrations, not live results.
+          </small>
+        </nav>
+        <section className="public-section market-problems">
           <p className="public-eyebrow">THE PROBLEM WITH FOLLOWING</p>
           <h2>
             Attention is easy to count.
@@ -223,29 +220,33 @@ export function Landing() {
           </h2>
           <div className="public-grid">
             {[
-              [
-                "Popularity ≠ performance",
-                "Follower counts and raw win rates leave out the difficulty of a call.",
-              ],
-              [
-                "Consensus hides disagreement",
-                "Credible traders can disagree with the headline crowd and with each other.",
-              ],
-              [
-                "More tickers, same risk",
-                "Apparently diversified positions can share the same underlying theme.",
-              ],
-              [
-                "Hindsight weakens evidence",
-                "Retrospective calls and signals without a transparent record deserve scrutiny.",
-              ],
-            ].map(([a, b]) => (
-              <article key={a}>
+              {
+                Icon: ScanLine,
+                title: "Popularity ≠ performance",
+                text: "Follower counts and raw win rates leave out the difficulty of a call.",
+              },
+              {
+                Icon: Split,
+                title: "Consensus hides disagreement",
+                text: "Credible traders can disagree with the headline crowd and with each other.",
+              },
+              {
+                Icon: Network,
+                title: "More tickers, same risk",
+                text: "Apparently diversified positions can share the same underlying theme.",
+              },
+              {
+                Icon: History,
+                title: "Hindsight weakens evidence",
+                text: "Retrospective calls and signals without a transparent record deserve scrutiny.",
+              },
+            ].map(({ Icon, title, text }) => (
+              <article key={title}>
                 <span className="feature-card-icon">
-                  <ScanLine size={24} />
+                  <Icon size={24} aria-hidden="true" />
                 </span>
-                <h3>{a}</h3>
-                <p>{b}</p>
+                <h3>{title}</h3>
+                <p>{text}</p>
               </article>
             ))}
           </div>
@@ -257,27 +258,28 @@ export function Landing() {
             <br />
             All the way through.
           </h2>
-          {engines.map((e, i) => (
-            <article key={e.slug} className="public-engine">
-              <div className="engine-visual">
-                <div className="public-engine-index">
-                  0{i + 1} / {e.name}
+          <div className="engine-grid">
+            {engines.map((engine) => (
+              <article key={engine.slug} className="public-engine">
+                <EvidenceArt variant={engine.slug} />
+                <div className="engine-copy">
+                  <p className="public-engine-index">{engine.name}</p>
+                  <h3>{engine.title}</h3>
+                  <p className="public-lead">{engine.description}</p>
+                  <p>{engine.summary}</p>
+                  <div className="public-actions">
+                    <Link href={`/features/${engine.slug}`}>
+                      Explore {engine.name.toLowerCase()}
+                      <ArrowUpRight size={15} aria-hidden="true" />
+                    </Link>
+                    <Link href={`/dashboard/${engine.workspace}`}>
+                      Open workspace
+                    </Link>
+                  </div>
                 </div>
-                <EvidenceArt variant={e.slug} />
-              </div>
-              <div>
-                <h3>{e.title}</h3>
-                <p className="public-lead">{e.description}</p>
-                <p>{e.summary}</p>
-                <div className="public-actions">
-                  <Link href={"/features/" + e.slug}>
-                    Explore {e.name.toLowerCase()}{" "}
-                  </Link>
-                  <Link href={"/dashboard/" + e.workspace}>Open workspace</Link>
-                </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            ))}
+          </div>
         </section>
         <section className="public-section public-process">
           <p className="public-eyebrow">FROM SOURCE TO SIGNAL</p>
@@ -293,22 +295,30 @@ export function Landing() {
           </p>
           <Link href="/methodology">Read the methodology</Link>
         </section>
-        <section className="public-section">
+        <section className="public-section market-coverage">
           <h2>
             A broad market lens.
             <br />
             An honest view of coverage.
           </h2>
-          <p className="public-lead">
-            Cryptocurrency · Stocks · Indices · Commodities · Foreign exchange
-          </p>
+          <ul className="market-classes" aria-label="Market coverage">
+            {[
+              "Cryptocurrency",
+              "Stocks",
+              "Indices",
+              "Commodities",
+              "Foreign exchange",
+            ].map((market) => (
+              <li key={market}>{market}</li>
+            ))}
+          </ul>
           <p>
             Explore different markets in one place. Available assets depend on
             the data connected to this workspace. Each view shows what’s
             available.
           </p>
         </section>
-        <section className="public-section">
+        <section className="public-section market-interfaces">
           <p className="public-eyebrow">FOR PEOPLE AND THEIR TOOLS</p>
           <h2>
             Evidence for people.

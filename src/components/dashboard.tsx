@@ -521,7 +521,9 @@ export default function Dashboard({
             title="Top-rated traders"
             subtitle="Scores based on past trading calls."
             action={
-              <Link className="text-link" href="/dashboard/traders"></Link>
+              <Link className="text-link" href="/dashboard/traders">
+                View traders
+              </Link>
             }
           >
             <Leaders a={a} />
@@ -1995,7 +1997,7 @@ export default function Dashboard({
             {pageRows("reports", rows).map((f) => (
               <motion.div
                 key={f.id}
-                initial={{ opacity: 0, y: reduced ? 0 : 12 }}
+                initial={reduced ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
               >
                 <Link
@@ -2387,7 +2389,7 @@ export default function Dashboard({
       <motion.div
         key={page + detail + a.window}
         className={`analytical-view view-${page} ${detail ? "view-detail" : ""}`}
-        initial={{ opacity: 0, y: reduced ? 0 : 8 }}
+        initial={reduced ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
       >
@@ -2429,9 +2431,9 @@ export default function Dashboard({
           <motion.div
             role={toast.error ? "alert" : "status"}
             className={`toast ${toast.error ? "error" : ""}`}
-            initial={{ opacity: 0, y: 12 }}
+            initial={reduced ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
+            exit={reduced ? { opacity: 1 } : { opacity: 0, y: 12 }}
           >
             {toast.error ? <Activity size={15} /> : <CheckCircle2 size={15} />}{" "}
             {toast.text}

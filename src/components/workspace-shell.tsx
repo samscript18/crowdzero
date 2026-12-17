@@ -255,7 +255,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 >
                   <n.icon size={16} />
                   <span>{n.label}</span>
-                  {n.id === "proof" && <b className="mini">OPEN</b>}
                 </Link>
               ))}
             </nav>
@@ -330,11 +329,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   Centaur <span className="badge neutral">API V2</span>
                 </strong>
               </div>
-              <p className="sidebar-note">
-                Independent analysis.
-                <br />
-                Evidence you can inspect.
-              </p>
               {user && identityState === "authenticated" && (
                 <button
                   className="sidebar-logout"
