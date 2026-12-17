@@ -1,6 +1,6 @@
 # Centaur Builder Challenge review guide
 
-[Challenge rules and judging criteria](https://www.centaur.io/campaigns/builder-challenge) · [10-minute quickstart](../README.md#10-minute-quickstart) · [Operational setup](deployment.md)
+[Challenge rules and judging criteria](https://www.centaur.io/campaigns/builder-challenge) · [10-minute quickstart](../README.md#10-minute-quickstart) · [Full feature guide](features.md) · [Operational setup](deployment.md)
 
 ## How Centaur data drives the product
 
@@ -21,6 +21,15 @@ Follow the implementation from [sync and coverage](../src/lib/service.ts) throug
 The workflow starts with a disagreement. A popular call can look different once stronger track records carry more weight. CROWDZERO lets researchers inspect which traders are behind that difference, check the positions and calls used, and see how similar signals fared. The shared-risks view adds a second question before acting on a finding: do several tickers express the same exposure?
 
 Signed-in researchers can save evidence, organize watchlists, and check exposure across their followed traders. Reports have direct links. The [Telegram channel](https://t.me/crowdzeroalerts) is the product's shared broadcast surface. REST, MCP, and [agent adapters](../integrations/README.md) give builders access to the analytical records when the appropriate source permissions are configured. These are distribution surfaces, with no audience or usage totals claimed here.
+
+## Features to show after the core demo
+
+- **Personal research.** Follow a trader, add an asset or theme to a named watchlist, and open My shared risks. Show how the research list changes the exposure view.
+- **Reusable evidence.** Save a report, return to it through Saved Reports, and show its evidence link or PNG card where authorized.
+- **Connected tools.** Show a read-only MCP query or Telegram lookup. Open alert preferences to show how researchers choose categories, quiet hours, and available channels.
+- **Operator controls.** With a separate administrator session, show source coverage, alert suppression, or the publishing preview. Use the preview to inspect the output without creating a post.
+
+The [full feature guide](features.md) lists routes and requirements for the public site, workspace, developer interfaces, and operator tools.
 
 ## Live demo walkthrough
 

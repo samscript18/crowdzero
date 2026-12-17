@@ -1,6 +1,6 @@
 # Private workspaces
 
-Public analytics remain available under `/dashboard`. Follow and save actions prompt guests to sign in. Accounts use the original registration method only. New OAuth users accept the current documents in account settings before personal APIs become available.
+The [feature guide](features.md) lists the research and account tools. The workspace under `/dashboard` requires a verified, non-suspended account. Guests are sent to sign-in with their destination preserved. Accounts use their original sign-in method. Users review the current documents in account settings before personal external alert delivery begins.
 
 Use Following to revisit trader profiles and current reputation evidence. Watchlists support named lists and validated trader, asset and theme references. IDs appear in workspace URLs; themes must match existing classifications. Saved reports retain creation time and original report context, and link to current evidence when available.
 

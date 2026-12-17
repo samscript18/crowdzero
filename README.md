@@ -4,7 +4,7 @@ CROWDZERO helps researchers audit public trading calls. Start with a market wher
 
 Built for the [Centaur Builder Challenge](https://www.centaur.io/campaigns/builder-challenge) with the Centaur v2 API, Next.js, and MongoDB.
 
-[Judge walkthrough](docs/builder-challenge.md#live-demo-walkthrough) · [10-minute quickstart](#10-minute-quickstart) · [Centaur data lineage](docs/builder-challenge.md#how-centaur-data-drives-the-product) · [REST and MCP](docs/api.md) · [Telegram channel](https://t.me/crowdzeroalerts)
+[Feature guide](docs/features.md) · [Judge walkthrough](docs/builder-challenge.md#live-demo-walkthrough) · [10-minute quickstart](#10-minute-quickstart) · [Centaur data lineage](docs/builder-challenge.md#how-centaur-data-drives-the-product) · [REST and MCP](docs/api.md) · [Telegram channel](https://t.me/crowdzeroalerts)
 
 ## How to review CROWDZERO
 
@@ -34,20 +34,17 @@ npm run dev
 
 **To review real data**, use an operator-configured deployment and a verified reviewer account. For an authorized self-hosted setup, copy [.env.example](.env.example) to `.env.local` if it does not exist. Configure MongoDB, identity, and the Centaur scopes actually granted for your deployment. Run `npm run sync` only after confirming the intended ingestion and storage scopes. The first backfill is separate from the quickstart. See [deployment](docs/deployment.md), [account setup](docs/accounts.md), and [Centaur data permissions](docs/final-corrections.md#centaur-permission-scopes).
 
-## Product map
+## What CROWDZERO includes
 
-| Area                 | Canonical route                                                                                                       | What to inspect                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Overview             | `/dashboard`                                                                                                          | Source time, divergences, leaders, recent findings                         |
-| Reputation           | `/dashboard/traders`, `/dashboard/traders/:id`                                                                        | Call history, score, evidence integrity, and specialists                   |
-| Market views         | `/dashboard/consensus`, `/dashboard/consensus/:assetId`                                                               | Raw, reputation-weighted, and Centaur smart-group readings where available |
-| Shared risks         | `/dashboard/exposure`, `/dashboard/my-exposure`                                                                       | Theme overlap and position counts across followed traders                  |
-| Past results         | `/dashboard/proof`                                                                                                    | Point-in-time tests, sample sizes, and missing or unresolved outcomes      |
-| Market reports       | `/dashboard/reports`, `/dashboard/reports/:id`                                                                        | Findings linked to underlying evidence                                     |
-| Personal workspace   | `/dashboard/following`, `/dashboard/watchlist`, `/dashboard/saved`, `/dashboard/notifications`, `/dashboard/settings` | Research lists, saved reports, alerts, and account controls                |
-| Operator diagnostics | `/dashboard/source-status`, `/admin`                                                                                  | Restricted source coverage, system health, and delivery history            |
+| Area                     | Features                                                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Market research          | Searchable trader rankings and profiles, call-by-call reputation evidence, raw and weighted market views, bull and bear theses, theme exposure, measured correlations, historical proof and calibration, and evidence-linked market reports. |
+| Personal research        | Trader follows, named watchlists, personal exposure, report bookmarks, an in-app inbox, and alert preferences for categories, thresholds, channels, and timing.                                                                              |
+| Account and public site  | Email, Google, and X sign-in where configured, email verification, password reset, device/session controls, account export and deletion, Telegram linking, and public methodology, features, FAQs, and status pages.                         |
+| Sharing and integrations | Shareable reports and PNG cards, a Telegram broadcast channel and query bot, configured email and Telegram delivery, operator-managed X publishing, REST, MCP, ElizaOS and Virtuals GAME examples, and Centaur and Telegram webhooks.        |
+| Operations               | Source coverage, user and session administration, audit logs, alert suppression, publishing previews and failure diagnostics, scheduled refresh, and readiness checks.                                                                       |
 
-Where offered, evaluation horizons are `1D`, `7D`, and `30D`. The repository includes [the engine implementation](src/lib/engines.ts) and [scoring tests](tests/engines.test.ts). Exposure measures position counts. Historical returns exclude trading costs and sizing, and public calls do not establish brokerage fills.
+The [full feature guide](docs/features.md) maps these capabilities to their routes and explains account, permission, and provider requirements.
 
 ## Developer and operator guides
 
