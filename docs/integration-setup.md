@@ -23,6 +23,8 @@ Preview with `npm run market-data`. Fetch and persist with `npm run market-data 
 
 `PRICE_DATA_URL` remains supported and takes precedence when you have your own licensed HTTPS feed. Add `THEME_DATA_URL` for external sector/category enrichment. Curated fallback classifications remain visibly distinct from unclassified assets. No outside classification or price data is invented.
 
+Both optional feeds use Centaur asset IDs. `THEME_DATA_URL` returns a JSON array of objects such as `{"assetId":1,"theme":"Bitcoin ecosystem"}`. `PRICE_DATA_URL` returns daily closes in a JSON array, such as `{"assetId":1,"date":"2026-12-01","close":90000}`. Supply at least 91 days per asset for the default correlation window. CROWDZERO aligns return intervals and requires at least 30 shared observations.
+
 Provider contract: https://twelvedata.com/docs#time-series
 
 ## Current validation result
@@ -51,7 +53,6 @@ Telegram update IDs are recorded in MongoDB to suppress webhook redelivery. Aler
 Connect the platform account from **Admin → Publishing → Connect CROWDZERO X account**. Configure `X_PUBLISH_CLIENT_ID`, `X_PUBLISH_CLIENT_SECRET` and `X_PUBLISH_ACCOUNT_USERNAME=crowd_zero` separately from the login client. Register `<BETTER_AUTH_URL>/api/administration/x-publishing/callback` as an exact OAuth 2.0 callback in X. Locally this is `http://localhost:3000/api/administration/x-publishing/callback`. The connection requests read, write, media and offline permissions and verifies the returned username before accepting credentials. A personal account is rejected.
 
 The backend stores encrypted access/refresh tokens in `platformIntegrations`, bound to the stable `BETTER_AUTH_SECRET` through a publishing-specific encryption key. Short-lived OAuth state is stored in `xPublishingOAuthStates`, bound to the initiating admin session and an HttpOnly browser cookie. The worker refreshes access tokens under the existing publication lock. Failed or ambiguous refreshes require reconnection; they never fall back to personal/login credentials. When an expected platform username is configured, an unverified environment access token is not used. A verified database connection takes precedence over the legacy environment token, so you do not copy `X_USER_ACCESS_TOKEN` manually after connecting. Authorization permits automatic posting when the publishing worker and delivery gates are enabled.
-
 
 The default publisher uses OAuth 2 user context with `X_USER_ACCESS_TOKEN`, independently of `X_AUTH_*` login configuration. Request the write scopes required by the operator application's current X entitlements: post creation (`tweet.read`, `tweet.write`, `users.read`) and `media` for upload (`media.write` is the deprecated alias still accepted for existing tokens). See the official [post](https://docs.x.com/x-api/posts/create-post) and [media](https://docs.x.com/x-api/media/upload-media) references. An app-only `X_BEARER_TOKEN` is not accepted for publishing.
 
